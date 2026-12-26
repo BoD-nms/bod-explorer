@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BoD Explorer</title>
+<meta name="description" content="The star systems, planets and moons mapped by the Brothers of Destruction in No Man's Sky.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#171112">
 <link rel="icon" href="icon.png">
@@ -11,39 +12,86 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="brand"><strong>BoD Explorer</strong><small>Brothers of Destruction</small></div>
+<header class="wrap">
+  <a class="brand" href="#home">
+    <svg class="mark-art" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="11" class="art-core"/>
+      <ellipse cx="24" cy="24" rx="21" ry="8" class="art-ring" transform="rotate(-24 24 24)"/>
+      <circle cx="40" cy="13" r="2.6" class="art-moon"/>
+    </svg>
+    <span><strong>BoD Explorer</strong><small>Brothers of Destruction</small></span>
+  </a>
   <button type="button" class="primary" id="chat">Chat with BIA</button>
 </header>
-<nav id="tabs">
-  <button type="button" data-tab="systems" class="active">Systems</button>
+<nav id="tabs" class="wrap">
+  <button type="button" data-tab="home" class="active">Home</button>
+  <button type="button" data-tab="systems">Systems</button>
   <button type="button" data-tab="items">Items</button>
   <button type="button" data-tab="saved">Saved</button>
   <button type="button" data-tab="about">About</button>
 </nav>
-<main>
-  <section id="systems">
+<main class="wrap">
+  <noscript><p class="card">This page needs JavaScript to show the map.</p></noscript>
+
+  <section id="home">
+    <div class="hero">
+      <svg class="hero-art" viewBox="0 0 220 220" aria-hidden="true">
+        <circle cx="110" cy="110" r="96" class="art-orbit"/>
+        <circle cx="110" cy="110" r="70" class="art-orbit"/>
+        <circle cx="110" cy="110" r="40" class="art-planet"/>
+        <path d="M78 98q30 14 66 4M76 122q34 12 68-2" class="art-band"/>
+        <ellipse cx="110" cy="110" rx="84" ry="24" class="art-ring" transform="rotate(-20 110 110)"/>
+        <circle cx="178" cy="42" r="9" class="art-moon"/>
+        <circle cx="34" cy="168" r="6" class="art-moon-two"/>
+      </svg>
+      <h1>Worlds mapped by the Brothers of Destruction</h1>
+      <p id="hero-line"></p>
+      <div class="row">
+        <button type="button" class="primary" data-go="systems">Browse systems</button>
+        <button type="button" class="chip" id="surprise">Surprise me</button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div id="capital"></div>
+    <h3>World types</h3>
+    <div class="types" id="types"></div>
+    <h3>Looking for something?</h3>
+    <div class="row" id="wanted"></div>
+    <h3>Newest discoveries</h3>
+    <div id="newest"></div>
+  </section>
+
+  <section id="systems" class="hidden">
     <div class="filters">
       <input id="query" type="search" maxlength="60" placeholder="System, planet or region" autocomplete="off" aria-label="System, planet or region name">
       <select id="galaxy" aria-label="Galaxy"><option value="">Any galaxy</option></select>
       <select id="biome" aria-label="Biome"><option value="">Any biome</option></select>
       <select id="feature" aria-label="Feature"><option value="">Any feature</option></select>
+      <select id="sort" aria-label="Order">
+        <option value="name">By name</option>
+        <option value="newest">Newest first</option>
+        <option value="planets">Most worlds first</option>
+      </select>
     </div>
     <p class="sub" id="count"></p>
-    <div id="list"></div>
+    <div class="cards" id="list"></div>
     <button type="button" class="primary hidden" id="more">Show more</button>
   </section>
   <section id="system" class="hidden"></section>
+
   <section id="items" class="hidden">
     <input id="item-query" type="search" maxlength="60" placeholder="Search an item, for example glass" autocomplete="off" aria-label="Item name">
     <p class="sub" id="item-count"></p>
     <div class="row" id="item-results"></div>
+    <button type="button" class="primary hidden" id="item-more">Show more</button>
   </section>
   <section id="item" class="hidden"></section>
+
   <section id="saved" class="hidden">
     <p class="sub" id="saved-count"></p>
-    <div id="saved-list"></div>
+    <div class="cards" id="saved-list"></div>
   </section>
+
   <section id="about" class="hidden">
     <div class="card">
       <h2>About</h2>

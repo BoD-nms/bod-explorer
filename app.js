@@ -11,7 +11,8 @@
   var map = window.BOD_MAP || { made: "", systems: [] };
   var phone = window.Phone;          // the app's own bridge; absent in an ordinary browser
   var shown = PAGE;
-  var listScroll = 0;
+  var itemsShown = PAGE;
+  var category = "";
 
   function $(id) { return document.getElementById(id); }
 
@@ -158,27 +159,38 @@
     return head;
   }
 
+  function worlds(system) { return bodies(system).length; }
+
+  function ordered(found) {
+    var by = $("sort").value;
+    if (by === "name") { return found; }
+    return found.slice().sort(by === "newest"
+      ? function (a, b) { return (b[0].discovered_at || "").localeCompare(a[0].discovered_at || ""); }
+      : function (a, b) { return worlds(b[0]) - worlds(a[0]); });
+  }
+
+  function systemCard(system, note) {
+    var n = tally(system);
+    var card = button("", function () { go("s=" + encodeURIComponent(system.id)); }, "card");
+    var head = title(system, "h2");
+    if (starred(system)) { head.querySelector(".name").textContent += " ★"; }
+    card.appendChild(head);
+    card.appendChild(el("div", null, [system.region, system.galaxy].filter(Boolean).join(" · ")));
+    card.appendChild(el("div", "sub", [system.star ? system.star + " star" : null, count(n.planets, "planet"),
+                                       n.moons ? count(n.moons, "moon") : null].filter(Boolean).join(" · ")));
+    if (note) { card.appendChild(el("div", "sub", note)); }
+    return card;
+  }
+
   function list() {
-    var found = matching(filters());
+    var found = ordered(matching(filters()));
     var box = $("list");
     box.textContent = "";
     var planets = 0, moons = 0;
     found.forEach(function (entry) { var n = tally(entry[0]); planets += n.planets; moons += n.moons; });
     $("count").textContent = count(found.length, "system") + " · " + count(planets, "planet") + " · " + count(moons, "moon");
     found.slice(0, shown).forEach(function (entry) {
-      var system = entry[0], n = tally(system);
-      var card = button("", function () {
-        listScroll = window.scrollY;
-        location.hash = "s=" + encodeURIComponent(system.id);
-      }, "card");
-      var head = title(system, "h2");
-      if (starred(system)) { head.querySelector(".name").textContent += " ★"; }
-      card.appendChild(head);
-      card.appendChild(el("div", null, [system.region, system.galaxy].filter(Boolean).join(" · ")));
-      card.appendChild(el("div", "sub", [system.star ? system.star + " star" : null, count(n.planets, "planet"),
-                                         n.moons ? count(n.moons, "moon") : null].filter(Boolean).join(" · ")));
-      if (entry[1].length) { card.appendChild(el("div", "sub", "Matches: " + entry[1].join(", "))); }
-      box.appendChild(card);
+      box.appendChild(systemCard(entry[0], entry[1].length ? "Matches: " + entry[1].join(", ") : ""));
     });
     if (!found.length) {
       box.appendChild(el("div", "card", "Nothing found. Try another name, or set the filters back to Any."));
@@ -219,7 +231,7 @@
   function open(system, planet) {
     var box = $("system");
     box.textContent = "";
-    box.appendChild(button("‹ Back", function () { history.back(); }));
+    box.appendChild(button("‹ Back", function () { back("systems"); }));
     var card = el("div", "card");
     card.appendChild(title(system, "h2"));
     card.appendChild(facts([["Galaxy", system.galaxy], ["Region", system.region], ["Star", system.star],
@@ -247,10 +259,11 @@
     });
     if (!(system.bodies || []).length) { box.appendChild(el("div", "card", "No planets recorded for this system.")); }
     show("system");
-    window.scrollTo(0, 0);
+    var wanted = null;
     Array.prototype.forEach.call(box.querySelectorAll("details"), function (details) {
-      if (planet && details.dataset.body === planet) { details.open = true; details.scrollIntoView(); }
+      if (planet && details.dataset.body === planet) { details.open = true; wanted = details; }
     });
+    return wanted;
   }
 
   /* ---------- items ---------- */
@@ -258,27 +271,48 @@
   var byName = {};
   items.forEach(function (item) { byName[item.name.toLowerCase()] = item; });
 
-  function openItem(name) { location.hash = "i=" + encodeURIComponent(name); }
+  function openItem(name) { go("i=" + encodeURIComponent(name)); }
 
+  var categories = {};
+  items.forEach(function (item) {
+    if (item.category) { categories[item.category] = (categories[item.category] || 0) + 1; }
+  });
+
+  /* What was typed wins; with nothing typed, a kind of item that was picked; else the kinds. */
   function searchItems() {
     var query = $("item-query").value.trim().toLowerCase();
     var box = $("item-results");
+    var found = null;
+    var label = "";
     box.textContent = "";
-    if (query.length < 2) {
-      $("item-count").textContent = count(items.length, "item") + ". Type at least two letters.";
+    $("item-more").classList.add("hidden");
+    if (query.length >= 2) {
+      found = items.filter(function (item) { return item.name.toLowerCase().indexOf(query) !== -1; });
+      var rank = function (item) {
+        var name = item.name.toLowerCase();
+        return name === query ? 0 : name.indexOf(query) === 0 ? 1 : 2;
+      };
+      found.sort(function (a, b) { return rank(a) - rank(b) || a.name.localeCompare(b.name); });
+    } else if (category) {
+      found = items.filter(function (item) { return item.category === category; });
+      label = category + ": ";
+      box.appendChild(button("‹ All kinds", function () { category = ""; searchItems(); }, "chip back"));
+    }
+    if (!found) {
+      $("item-count").textContent = count(items.length, "item") + ". Type a name, or pick a kind.";
+      Object.keys(categories).sort(function (a, b) { return categories[b] - categories[a]; }).forEach(function (name) {
+        box.appendChild(button(name + " · " + categories[name], function () {
+          category = name; itemsShown = PAGE; searchItems(); window.scrollTo(0, 0);
+        }));
+      });
       return;
     }
-    var found = items.filter(function (item) { return item.name.toLowerCase().indexOf(query) !== -1; });
-    var rank = function (item) {
-      var name = item.name.toLowerCase();
-      return name === query ? 0 : name.indexOf(query) === 0 ? 1 : 2;
-    };
-    found.sort(function (a, b) { return rank(a) - rank(b) || a.name.localeCompare(b.name); });
     $("item-count").textContent = !found.length ? "Nothing found. Try another name."
-      : count(found.length, "item") + (found.length > PAGE ? ", showing the first " + PAGE : "");
-    found.slice(0, PAGE).forEach(function (item) {
+      : label + count(found.length, "item");
+    found.slice(0, itemsShown).forEach(function (item) {
       box.appendChild(button(item.name, function () { openItem(item.name); }));
     });
+    $("item-more").classList.toggle("hidden", found.length <= itemsShown);
   }
 
   /* A recipe part like "40 x Frost Crystal": a way to that item, if it is one we know. */
@@ -340,7 +374,7 @@
   function showItem(item) {
     var box = $("item");
     box.textContent = "";
-    box.appendChild(button("‹ Back", function () { history.back(); }));
+    box.appendChild(button("‹ Back", function () { back("items"); }));
     var card = el("div", "card");
     card.appendChild(el("h2", null, item.name));
     var about = [item.category, item.value ? item.value.toLocaleString() + " units" : null].filter(Boolean).join(" · ");
@@ -354,7 +388,6 @@
     card.appendChild(el("p", "sub", "From game-file data, not confirmed in game."));
     box.appendChild(card);
     show("item");
-    window.scrollTo(0, 0);
   }
 
   /* ---------- saved ---------- */
@@ -368,7 +401,7 @@
     entries.forEach(function (entry) {
       var system = map.systems.filter(function (s) { return s.id === entry.system; })[0];
       var card = button("", function () {
-        if (system) { location.hash = "s=" + encodeURIComponent(entry.system) + "&p=" + encodeURIComponent(entry.planet); }
+        if (system) { go("s=" + encodeURIComponent(entry.system) + "&p=" + encodeURIComponent(entry.planet)); }
       }, "card");
       card.appendChild(el("h2", null, "★ " + entry.name));
       card.appendChild(el("div", "sub", !system ? "No longer on the map" :
@@ -377,11 +410,28 @@
     });
   }
 
-  /* ---------- moving about: the address after # says what is open, so Back works ---------- */
-  var tab = "systems";
+  /* ---------- moving about: the address after # says what is open, so Back and reload work ---------- */
+  var TABS = ["home", "systems", "items", "saved", "about"];
+  var moved = false;               // whether there is anywhere inside the page to go back to
+  var here = location.hash;
+  var places = {};                 // how far down each place was left
+
+  function go(where) {
+    if (location.hash === "#" + where) { route(); return; }
+    moved = true;
+    location.hash = where;
+  }
+
+  function back(fallback) {
+    if (moved) { history.back(); } else { go(fallback); }
+  }
 
   function show(name) {
-    ["systems", "system", "items", "item", "saved", "about"].forEach(function (id) { $(id).classList.toggle("hidden", id !== name); });
+    TABS.concat(["system", "item"]).forEach(function (id) { $(id).classList.toggle("hidden", id !== name); });
+    var tab = name === "system" ? "systems" : name === "item" ? "items" : name;
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (node) {
+      node.classList.toggle("active", node.dataset.tab === tab);
+    });
   }
 
   /* A part of the address as text; a garbled one is nothing rather than an error. */
@@ -389,33 +439,126 @@
     try { return decodeURIComponent(part || ""); } catch (error) { return ""; }
   }
 
-  function route() {
+  function draw() {
     var wanted = /^#i=(.*)$/.exec(location.hash);
     if (wanted) {
       var item = byName[decoded(wanted[1]).toLowerCase()];
-      if (item) { showItem(item); return; }
+      if (item) { showItem(item); return null; }
     }
     var found = /^#s=([^&]*)(?:&p=(.*))?$/.exec(location.hash);
     if (found) {
       var id = decoded(found[1]);
       var system = map.systems.filter(function (s) { return s.id === id; })[0];
-      if (system) { open(system, decoded(found[2])); return; }
+      if (system) { return open(system, decoded(found[2])); }
     }
+    var tab = location.hash.slice(1);
+    if (TABS.indexOf(tab) === -1) { tab = "home"; }
     show(tab);
-    if (tab === "saved") { showSaved(); }
+    if (tab === "home") { home(); }
+    if (tab === "systems") { list(); }
     if (tab === "items") { searchItems(); }
-    if (tab === "systems") { list(); window.scrollTo(0, listScroll); }
+    if (tab === "saved") { showSaved(); }
+    return null;
+  }
+
+  function route() {
+    places[here] = window.scrollY;
+    var again = here !== location.hash;
+    here = location.hash;
+    var target = draw();
+    if (target) { target.scrollIntoView(); }
+    else { window.scrollTo(0, (again && places[here]) || 0); }
+  }
+
+  /* ---------- the front page ---------- */
+  function totals() {
+    var sum = { systems: map.systems.length, planets: 0, moons: 0 };
+    map.systems.forEach(function (system) { var n = tally(system); sum.planets += n.planets; sum.moons += n.moons; });
+    return sum;
+  }
+
+  /* Opens the systems list showing just one biome or feature. */
+  function lookFor(biome, feature) {
+    $("query").value = ""; $("galaxy").value = ""; $("biome").value = biome; $("feature").value = feature;
+    shown = PAGE;
+    places["#systems"] = 0;
+    go("systems");
+  }
+
+  function capital() {
+    var box = $("capital");
+    box.textContent = "";
+    var system = map.systems.filter(function (s) { return s.name.indexOf("Iverdo") === 0; })[0];
+    if (!system) { return; }
+    var planet = bodies(system).filter(function (b) { return b.name === "Dwin II"; })[0];
+    var card = el("div", "card capital");
+    card.appendChild(el("h3", null, "Our capital"));
+    card.appendChild(el("h2", null, planet ? planet.name : system.name));
+    card.appendChild(el("div", "sub", [planet && planet.type, "in " + system.name, system.galaxy].filter(Boolean).join(" · ")));
+    var row = el("div", "row");
+    if (system.glyphs) {
+      row.appendChild(el("span", "code", system.glyphs));
+      row.appendChild(button("Copy glyphs", function (event) { copy(system.glyphs, event.currentTarget); }));
+    }
+    row.appendChild(button("Visit", function () {
+      go("s=" + encodeURIComponent(system.id) + (planet ? "&p=" + encodeURIComponent(planet.id) : ""));
+    }, "primary"));
+    card.appendChild(row);
+    box.appendChild(card);
+  }
+
+  var built = false;
+
+  function home() {
+    var newest = map.systems.slice().filter(function (s) { return s.discovered_at; })
+      .sort(function (a, b) { return b.discovered_at.localeCompare(a.discovered_at); }).slice(0, 5);
+    var box = $("newest");
+    box.textContent = "";
+    box.className = "cards";
+    newest.forEach(function (system) {
+      box.appendChild(systemCard(system, "Discovered " + system.discovered_at));
+    });
+    if (built) { return; }
+    built = true;
+    var sum = totals();
+    var galaxies = {};
+    var kinds = {};
+    var has = {};
+    map.systems.forEach(function (system) {
+      if (system.galaxy) { galaxies[system.galaxy] = true; }
+      bodies(system).forEach(function (body) {
+        if (body.biome) { kinds[body.biome] = (kinds[body.biome] || 0) + 1; }
+        (body.features || []).forEach(function (feature) { has[feature] = (has[feature] || 0) + 1; });
+      });
+    });
+    var names = Object.keys(galaxies);
+    $("hero-line").textContent = count(sum.systems, "system") +
+      (names.length === 1 ? " in " + names[0] : " across " + count(names.length, "galaxy")) + ", and counting.";
+    [["Systems", sum.systems, "systems"], ["Planets", sum.planets, "systems"], ["Moons", sum.moons, "systems"],
+     ["Items", items.length, "items"]].forEach(function (stat) {
+      var tile = button("", function () { go(stat[2]); }, "stat");
+      tile.appendChild(el("strong", null, stat[1].toLocaleString()));
+      tile.appendChild(el("span", null, stat[0]));
+      $("stats").appendChild(tile);
+    });
+    capital();
+    Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).forEach(function (kind) {
+      var tile = button("", function () { lookFor(kind, ""); }, "type");
+      tile.appendChild(dot(kind));
+      tile.appendChild(el("span", "name", kind));
+      tile.appendChild(el("span", "sub", kinds[kind].toLocaleString()));
+      $("types").appendChild(tile);
+    });
+    FEATURES.filter(function (feature) { return has[feature]; }).forEach(function (feature) {
+      $("wanted").appendChild(button("Worlds with " + feature, function () { lookFor("", feature); }));
+    });
   }
 
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (node) {
     node.addEventListener("click", function () {
-      tab = node.dataset.tab;
-      Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (other) {
-        other.classList.toggle("active", other === node);
-      });
-      listScroll = 0;
-      if (location.hash) { history.replaceState(null, "", location.pathname); }
-      route();
+      if (node.dataset.tab === "items") { category = ""; }
+      places["#" + node.dataset.tab] = 0;
+      go(node.dataset.tab);
     });
   });
 
@@ -435,11 +578,25 @@
   options("biome", Object.keys(biomes).sort());
   options("feature", FEATURES.filter(function (f) { return features[f]; }), function (f) { return "Has " + f; });
 
-  ["query", "galaxy", "biome", "feature"].forEach(function (id) {
+  ["query", "galaxy", "biome", "feature", "sort"].forEach(function (id) {
     $(id).addEventListener(id === "query" ? "input" : "change", function () { shown = PAGE; list(); });
   });
   $("more").addEventListener("click", function () { shown += PAGE; list(); });
-  $("item-query").addEventListener("input", searchItems);
+  $("item-query").addEventListener("input", function () { itemsShown = PAGE; searchItems(); });
+  $("item-more").addEventListener("click", function () { itemsShown += PAGE; searchItems(); });
+  $("surprise").addEventListener("click", function () {
+    if (!map.systems.length) { return; }
+    var system = map.systems[Math.floor(Math.random() * map.systems.length)];
+    go("s=" + encodeURIComponent(system.id));
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (node) {
+    node.addEventListener("click", function () { places["#" + node.dataset.go] = 0; go(node.dataset.go); });
+  });
+  document.querySelector(".brand").addEventListener("click", function (event) {
+    event.preventDefault();
+    places["#home"] = 0;
+    go("home");
+  });
   $("chat").addEventListener("click", function () {
     if (phone) { phone.discord(); } else { window.open(INVITE, "_blank", "noopener"); }
   });
@@ -451,6 +608,7 @@
   });
   $("made").textContent = map.made;
   if (!phone) { $("where").textContent = "This is the web version: open it in any browser, nothing to install."; }
-  window.addEventListener("hashchange", route);
+  if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
+  window.addEventListener("hashchange", function () { moved = true; route(); });
   route();
 })();
