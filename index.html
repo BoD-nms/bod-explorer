@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BoD Explorer</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#171112">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><strong>BoD Explorer</strong><small>Brothers of Destruction</small></div>
+  <button type="button" class="primary" id="chat">Chat with BIA</button>
+</header>
+<nav id="tabs">
+  <button type="button" data-tab="systems" class="active">Systems</button>
+  <button type="button" data-tab="items">Items</button>
+  <button type="button" data-tab="saved">Saved</button>
+  <button type="button" data-tab="about">About</button>
+</nav>
+<main>
+  <section id="systems">
+    <div class="filters">
+      <input id="query" type="search" maxlength="60" placeholder="System, planet or region" autocomplete="off" aria-label="System, planet or region name">
+      <select id="galaxy" aria-label="Galaxy"><option value="">Any galaxy</option></select>
+      <select id="biome" aria-label="Biome"><option value="">Any biome</option></select>
+      <select id="feature" aria-label="Feature"><option value="">Any feature</option></select>
+    </div>
+    <p class="sub" id="count"></p>
+    <div id="list"></div>
+    <button type="button" class="primary hidden" id="more">Show more</button>
+  </section>
+  <section id="system" class="hidden"></section>
+  <section id="items" class="hidden">
+    <input id="item-query" type="search" maxlength="60" placeholder="Search an item, for example glass" autocomplete="off" aria-label="Item name">
+    <p class="sub" id="item-count"></p>
+    <div class="row" id="item-results"></div>
+  </section>
+  <section id="item" class="hidden"></section>
+  <section id="saved" class="hidden">
+    <p class="sub" id="saved-count"></p>
+    <div id="saved-list"></div>
+  </section>
+  <section id="about" class="hidden">
+    <div class="card">
+      <h2>About</h2>
+      <p>The star systems, planets and moons mapped by the Brothers of Destruction in No Man's Sky, and
+        the game's items with their recipes.</p>
+      <p>Item information comes from game files and is not confirmed in game.</p>
+      <p id="where">The map is stored inside this app, so it works without internet.</p>
+      <p>It shows the map as it was on <strong id="made"></strong>.</p>
+      <p>Your favourites stay on this phone.</p>
+      <p>To talk with BIA, our Discord bot, press <strong>Chat with BIA</strong> and join our server.</p>
+    </div>
+    <div class="card haven">
+      <h2>Thank you, Haven</h2>
+      <p>BoD Explorer would not exist without <strong>Haven Map</strong>. Every system, planet and moon
+        you see here comes from it.</p>
+      <p>Our thanks to <strong>Ekimo</strong>, who leads Haven and Haven Map, to <strong>Stars</strong> and
+        <strong>Watcher</strong>, and to everyone in Haven who helps keep the map alive.</p>
+      <div class="row">
+        <button type="button" class="haven-go" data-haven="map">Visit Haven Map</button>
+        <button type="button" class="haven-go" data-haven="discord">Join Haven's Discord</button>
+        <button type="button" class="chip" data-haven="stats">Community stats</button>
+      </div>
+    </div>
+    <footer>
+      <button type="button" data-haven="map">Made possible by <strong>Haven Map</strong> · thank you</button>
+    </footer>
+  </section>
+</main>
+<script src="data.js"></script>
+<script src="items.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
