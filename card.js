@@ -6,8 +6,8 @@ window.BoDCard = (function () {
   var RED = "#d0262f", WHITE = "#f2eeee", GREY = "#a99c9c";
   var FONT = "'Rajdhani', 'Bahnschrift', 'Roboto Condensed', 'Ubuntu Condensed', 'Arial Narrow', system-ui, sans-serif";
   var PLATFORMS = ["Steam", "GOG", "PlayStation", "Xbox", "Nintendo Switch", "Mac"];
-  var CIVILIZATION = "The Brothers of Destruction | BoD";
-  var FIELDS = [["user", "NMS username", 28], ["code", "Friend code", 20], ["civ", "Civilization name", 48]];
+  var CIVILIZATION = ["The Brothers of", "Destruction | BoD"];        // the banner is ours, so the name is too
+  var FIELDS = [["user", "NMS username", 28], ["code", "Friend code", 20]];
 
   var mine = {};
   try { mine = JSON.parse(localStorage.getItem("card") || "{}") || {}; } catch (error) { mine = {}; }
@@ -15,7 +15,7 @@ window.BoDCard = (function () {
   var banner = new Image();
   var canvas = null, note = null, data = null;
   banner.onload = function () { draw(); };
-  banner.src = "banner.jpg";
+  banner.src = "banner.webp";
 
   function keep() {
     try { localStorage.setItem("card", JSON.stringify(mine)); } catch (error) { /* not kept */ }
@@ -93,8 +93,11 @@ window.BoDCard = (function () {
     c.beginPath(); c.arc(1500, 370, 180, Math.PI * 0.72, Math.PI * 1.68); c.strokeStyle = "#ff4a52"; c.lineWidth = 4; c.stroke();
     [["#2a070b", 880, 120], ["#160305", 950, 80]].forEach(function (ridge) {
       c.beginPath();
-      c.moveTo(640, HEIGHT);
-      for (var x = 640; x <= WIDTH; x += 32) { c.lineTo(x, ridge[1] - next() * ridge[2] * ((x - 600) / 940)); }
+      c.moveTo(500, HEIGHT);
+      for (var x = 532; x <= WIDTH; x += 32) {
+        var top = ridge[1] - next() * ridge[2] * Math.max(0, (x - 600) / 940);
+        c.lineTo(x, HEIGHT - (HEIGHT - top) * Math.min(1, (x - 500) / 260));      // rises gently, no wall
+      }
       c.lineTo(WIDTH, HEIGHT);
       c.fillStyle = ridge[0];
       c.fill();
@@ -131,29 +134,19 @@ window.BoDCard = (function () {
     c.closePath(); c.fillStyle = WHITE; c.fill();
   }
 
-  /* One line if it fits, else two of about the same length, broken between words. */
-  function wrapped(c, text, width) {
-    var words = text.split(/\s+/);
-    if (c.measureText(text).width <= width || words.length < 2) { return [text]; }
-    var best = null, widest = Infinity;
-    for (var i = 1; i < words.length; i++) {
-      var two = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
-      var long = Math.max(c.measureText(two[0]).width, c.measureText(two[1]).width);
-      if (long < widest) { best = two; widest = long; }
-    }
-    return best;
-  }
-
   function draw() {
     if (!canvas || !data) { return; }
     var c = canvas.getContext("2d");
     var user = (mine.user || "").trim(), code = (mine.code || "").trim().toUpperCase();
-    var civ = (mine.civ === undefined ? CIVILIZATION : mine.civ).trim();
     var platform = PLATFORMS.indexOf(mine.platform) === -1 ? PLATFORMS[0] : mine.platform;
     c.textBaseline = "alphabetic";
     sky(c);
     cut(c, 26, 22, WIDTH - 52, HEIGHT - 44, 34, null, "rgba(208, 38, 47, .8)");
-    if (banner.complete && banner.naturalWidth) { c.drawImage(banner, 62, 36, 560, 952); }
+    if (banner.complete && banner.naturalWidth) {                        // as large as its side allows
+      var scale = Math.min(596 / banner.naturalWidth, 936 / banner.naturalHeight);
+      var wide = banner.naturalWidth * scale, tall = banner.naturalHeight * scale;
+      c.drawImage(banner, 352 - wide / 2, 512 - tall / 2, wide, tall);
+    }
 
     c.fillStyle = WHITE;
     font(c, 78, 500);
@@ -173,11 +166,7 @@ window.BoDCard = (function () {
     c.fillStyle = WHITE;
     c.textAlign = "left";
     font(c, 54);
-    var lines = wrapped(c, civ || "No civilization", 740);
-    lines.forEach(function (text, i) {
-      fit(c, text, 54, 740);
-      c.fillText(text, 710, (lines.length > 1 ? 480 : 508) + i * 60);
-    });
+    CIVILIZATION.forEach(function (text, i) { c.fillText(text, 710, 480 + i * 60); });
 
     box(c, 668, 584, 396, 142, "PLATFORM");
     platformMark(c, 732, 676, platform);
@@ -267,7 +256,7 @@ window.BoDCard = (function () {
       input.maxLength = field[2];
       input.autocomplete = "off";
       input.spellcheck = false;
-      input.value = field[0] === "civ" && mine.civ === undefined ? CIVILIZATION : mine[field[0]] || "";
+      input.value = mine[field[0]] || "";
       input.addEventListener("input", function () { mine[field[0]] = input.value; keep(); draw(); });
       label.appendChild(input);
       form.appendChild(label);
