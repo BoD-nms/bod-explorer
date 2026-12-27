@@ -15,10 +15,10 @@ window.BoDCard = (function () {
   var canvas = null, note = null, data = null;
   var backdrop = new Image();
   backdrop.onload = function () { draw(); };
-  backdrop.src = "backdrop.webp";
+  backdrop.src = "backdrop.webp?v=5497c9f530";
   var steam = new Image();         // the Steam mark and word as they are in that picture
   steam.onload = function () { draw(); };
-  steam.src = "steam.webp";
+  steam.src = "steam.webp?v=4cbc39677d";
 
   function keep() {
     try { localStorage.setItem("card", JSON.stringify(mine)); } catch (error) { /* not kept */ }
