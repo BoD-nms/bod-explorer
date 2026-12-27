@@ -119,7 +119,8 @@ window.BoDWords = (function () {
     "NMS username": "Pseudo NMS", "Friend code": "Code ami", "Platform": "Plateforme",
     "Save picture": "Enregistrer l'image", "Share picture": "Partager l'image",
     "Saved to your downloads.": "Enregistrée dans tes téléchargements.",
-    "Sharing pictures is not possible here. Use Save picture.": "Impossible de partager une image ici. Utilise Enregistrer l'image.",
+    "Copy picture": "Copier l'image", "Copied. Paste it in Discord with Ctrl+V.": "Copiée. Colle-la dans Discord avec Ctrl+V.",
+    "This browser could not copy the picture. Use Save picture.": "Ce navigateur n'a pas pu copier l'image. Utilise Enregistrer l'image.",
     "This browser could not make the picture. Take a screenshot instead.": "Ce navigateur n'a pas pu créer l'image. Fais une capture d'écran.",
     "Take a screenshot to keep your card.": "Fais une capture d'écran pour garder ta carte.",
     "Made on your device; nothing is sent. Anyone you give the picture to can see your friend code.":

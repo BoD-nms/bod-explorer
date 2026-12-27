@@ -182,11 +182,29 @@ window.BoDCard = (function () {
   }
 
   function share() {
-    file(function (picture) {
-      var what = { files: [picture] };
-      if (navigator.canShare && navigator.canShare(what)) { navigator.share(what).catch(function () {}); }
-      else { note.textContent = say("Sharing pictures is not possible here. Use Save picture."); }
+    file(function (picture) { navigator.share({ files: [picture] }).catch(function () {}); });
+  }
+
+  /* Puts the picture on the clipboard, to paste into Discord. The picture is promised rather than
+     waited for, so the browser still sees this as the person's own press. */
+  function copyPicture() {
+    var failed = function () { note.textContent = say("This browser could not copy the picture. Use Save picture."); };
+    var drawn = new Promise(function (done, fail) {
+      canvas.toBlob(function (blob) { if (blob) { done(blob); } else { fail(); } }, "image/png");
     });
+    try {
+      navigator.clipboard.write([new ClipboardItem({ "image/png": drawn })])
+        .then(function () { note.textContent = say("Copied. Paste it in Discord with Ctrl+V."); }, failed);
+    } catch (error) { failed(); }
+  }
+
+  /* A button is only shown where what it does is possible: most computers cannot share a file. */
+  function canCopy() { return !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write); }
+
+  function canShare() {
+    try {
+      return !!(navigator.canShare && navigator.canShare({ files: [new File([""], "card.png", { type: "image/png" })] }));
+    } catch (error) { return false; }
   }
 
   function node(tag, className, text) {
@@ -230,7 +248,10 @@ window.BoDCard = (function () {
 
     var row = node("div", "row");
     if (!inApp) {
-      [["Save picture", save, "primary"], ["Share picture", share, "chip"]].forEach(function (each) {
+      var choices = [["Save picture", save, "primary"]];
+      if (canCopy()) { choices.push(["Copy picture", copyPicture, "chip"]); }
+      if (canShare()) { choices.push(["Share picture", share, "chip"]); }
+      choices.forEach(function (each) {
         var button = node("button", each[2], say(each[0]));
         button.type = "button";
         button.addEventListener("click", each[1]);
