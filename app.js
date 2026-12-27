@@ -9,6 +9,7 @@
   var FEATURES = ["rings", "ancient bones", "salvageable scrap", "water", "storm crystals",
                   "gravitino balls", "infested", "dissonant"];
   var map = window.BOD_MAP || { made: "", systems: [] };
+  var words = window.BoDWords, t = words.t;      // English here; French is looked up in words.js
   var phone = window.Phone;          // the app's own bridge; absent in an ordinary browser
   var shown = PAGE;
   var itemsShown = PAGE;
@@ -31,7 +32,7 @@
   }
 
   function count(number, word) {
-    return number.toLocaleString() + " " + word + (number === 1 ? "" : "s");
+    return words.count(number, word);
   }
 
   function bodies(system) {
@@ -47,6 +48,29 @@
     var all = bodies(system);
     var moons = all.filter(function (b) { return b.moon; }).length;
     return { planets: all.length - moons, moons: moons };
+  }
+
+  /* A planet's resources, one by one. A code from the game with a number in it is not one. */
+  function resources(body) {
+    return (body.resources || "").split(",").map(function (name) { return name.trim(); })
+      .filter(function (name) { return name && !/\d/.test(name); });
+  }
+
+  var found = {};                  // resource, in small letters -> its name and how many worlds have it
+  map.systems.forEach(function (system) {
+    bodies(system).forEach(function (body) {
+      resources(body).forEach(function (name) {
+        var k = name.toLowerCase();
+        found[k] = found[k] || { name: name, worlds: 0 };
+        found[k].worlds += 1;
+      });
+    });
+  });
+
+  function onPlanets(name) { return Object.prototype.hasOwnProperty.call(found, name.toLowerCase()) ? found[name.toLowerCase()] : null; }
+
+  function findButton(label, resource) {
+    return button(label + " · " + count(resource.worlds, "world"), function () { lookFor("", "", resource.name); });
   }
 
   /* ---------- favourites, kept on this phone ---------- */
@@ -69,9 +93,9 @@
 
   /* ---------- copying and sharing ---------- */
   function copy(text, node) {
-    if (phone) { phone.copy(text); node.textContent = "Copied"; return; }
+    if (phone) { phone.copy(text); node.textContent = t("Copied"); return; }
     if (!navigator.clipboard) { return; }
-    navigator.clipboard.writeText(text).then(function () { node.textContent = "Copied"; }, function () {});
+    navigator.clipboard.writeText(text).then(function () { node.textContent = t("Copied"); }, function () {});
   }
 
   /* A name typed by someone, made harmless to paste into Discord: no formatting, no pings. */
@@ -79,36 +103,38 @@
     return String(text).replace(/([\\*_~`|>\[\]])/g, "\\$1").replace(/@/g, "@\u200b");
   }
 
+  function named(features) { return features.map(function (name) { return t(name); }).join(", "); }
+
   function message(system, body) {
     var where = [system.region, system.galaxy].filter(Boolean).map(forDiscord).join(" · ");
     var lines;
     if (body) {
-      var kind = [body.biome, body.weather].filter(Boolean).join(", ");
-      lines = ["**" + forDiscord(body.name) + "** (" + (body.moon ? "moon" : "planet") + ")" + (kind ? " — " + kind : ""),
-               "System: " + forDiscord(system.name) + (where ? " · " + where : "")];
-      if (body.resources) { lines.push("Resources: " + forDiscord(body.resources)); }
-      if (body.features) { lines.push("Features: " + body.features.join(", ")); }
+      var kind = [body.biome && t(body.biome), body.weather].filter(Boolean).join(", ");
+      lines = ["**" + forDiscord(body.name) + "** (" + t(body.moon ? "moon" : "planet") + ")" + (kind ? " — " + kind : ""),
+               t("System: {0}", forDiscord(system.name)) + (where ? " · " + where : "")];
+      if (body.resources) { lines.push(t("Resources: {0}", forDiscord(body.resources))); }
+      if (body.features) { lines.push(t("Features: {0}", named(body.features))); }
     } else {
       var n = tally(system);
-      lines = ["**" + forDiscord(system.name) + "** (system)",
-               [where, system.star ? system.star + " star" : null, count(n.planets, "planet"),
+      lines = ["**" + forDiscord(system.name) + "** (" + t("system") + ")",
+               [where, system.star ? t(system.star + " star") : null, count(n.planets, "planet"),
                 n.moons ? count(n.moons, "moon") : null].filter(Boolean).join(" · ")];
     }
-    lines.push(system.glyphs ? "Portal address" + (body ? " of the system" : "") + ": `" + system.glyphs + "`"
-                             : "No portal address recorded.");
+    lines.push(system.glyphs ? t(body ? "Portal address of the system" : "Portal address") + ": `" + system.glyphs + "`"
+                             : t("No portal address recorded."));
     return lines.join("\n");
   }
 
   function actions(system, body, mark) {
     var row = el("div", "row");
-    var label = function () { return saved[key(system, body)] ? "★ Saved" : "☆ Favourite"; };
+    var label = function () { return t(saved[key(system, body)] ? "★ Saved" : "☆ Favourite"); };
     var star = button(label(), function () {
       var on = toggle(system, body);
       star.textContent = label();
       if (mark) { mark.textContent = on ? " ★" : ""; }
     });
     row.appendChild(star);
-    row.appendChild(button("Share", function (event) {
+    row.appendChild(button(t("Share"), function (event) {
       var text = message(system, body), node = event.currentTarget;
       if (phone) { phone.share(text); }
       else if (navigator.share) { navigator.share({ text: text }).catch(function () {}); }
@@ -120,25 +146,26 @@
   /* ---------- the list ---------- */
   function filters() {
     return { query: $("query").value.trim().toLowerCase(), galaxy: $("galaxy").value,
-             biome: $("biome").value, feature: $("feature").value };
+             biome: $("biome").value, feature: $("feature").value, resource: $("resource").value };
   }
 
   /* [system, names of the planets or moons that made it match] for every system that matches. */
   function matching(wanted) {
     var found = [];
-    var narrow = wanted.biome || wanted.feature;
+    var narrow = wanted.biome || wanted.feature || wanted.resource;
     var has = function (text) { return (text || "").toLowerCase().indexOf(wanted.query) !== -1; };
     map.systems.forEach(function (system) {
       if (wanted.galaxy && system.galaxy !== wanted.galaxy) { return; }
       var fit = bodies(system).filter(function (b) {
         return (!wanted.biome || b.biome === wanted.biome) &&
-               (!wanted.feature || (b.features || []).indexOf(wanted.feature) !== -1);
+               (!wanted.feature || (b.features || []).indexOf(wanted.feature) !== -1) &&
+               (!wanted.resource || resources(b).indexOf(wanted.resource) !== -1);
       });
       if (narrow && !fit.length) { return; }
       var named = wanted.query ? fit.filter(function (b) { return has(b.name); }) : [];
       if (wanted.query && !named.length && !has(system.name) && !has(system.region)) { return; }
       var shownNames = wanted.query ? named : (narrow ? fit : []);
-      found.push([system, shownNames.slice(0, 4).map(function (b) { return b.name; })]);
+      found.push([system, shownNames.slice(0, 4).map(function (b) { return b.name; }), narrow ? fit.length : 0]);
     });
     return found;
   }
@@ -155,7 +182,7 @@
     head.appendChild(dot(system.star));
     var name = el("span", "name", system.name);
     head.appendChild(name);
-    if (system.grade) { head.appendChild(el("span", "grade", "Grade " + system.grade)); }
+    if (system.grade) { head.appendChild(el("span", "grade", t("Grade {0}", system.grade))); }
     return head;
   }
 
@@ -177,24 +204,29 @@
     if (starred(system)) { head.querySelector(".name").textContent += " ★"; }
     card.appendChild(head);
     card.appendChild(el("div", null, [system.region, system.galaxy].filter(Boolean).join(" · ")));
-    card.appendChild(el("div", "sub", [system.star ? system.star + " star" : null, count(n.planets, "planet"),
+    card.appendChild(el("div", "sub", [system.star ? t(system.star + " star") : null, count(n.planets, "planet"),
                                        n.moons ? count(n.moons, "moon") : null].filter(Boolean).join(" · ")));
     if (note) { card.appendChild(el("div", "sub", note)); }
     return card;
   }
 
   function list() {
-    var found = ordered(matching(filters()));
+    var wanted = filters();
+    var found = ordered(matching(wanted));
     var box = $("list");
     box.textContent = "";
     var planets = 0, moons = 0;
     found.forEach(function (entry) { var n = tally(entry[0]); planets += n.planets; moons += n.moons; });
-    $("count").textContent = count(found.length, "system") + " · " + count(planets, "planet") + " · " + count(moons, "moon");
+    // Looking for a kind of world counts those worlds, not everything in their systems.
+    var narrowed = wanted.biome || wanted.feature || wanted.resource;
+    $("count").textContent = count(found.length, "system") + " · " + (narrowed
+      ? count(found.reduce(function (sum, entry) { return sum + entry[2]; }, 0), "world")
+      : count(planets, "planet") + " · " + count(moons, "moon"));
     found.slice(0, shown).forEach(function (entry) {
-      box.appendChild(systemCard(entry[0], entry[1].length ? "Matches: " + entry[1].join(", ") : ""));
+      box.appendChild(systemCard(entry[0], entry[1].length ? t("Matches: {0}", entry[1].join(", ")) : ""));
     });
     if (!found.length) {
-      box.appendChild(el("div", "card", "Nothing found. Try another name, or set the filters back to Any."));
+      box.appendChild(el("div", "card", t("Nothing found. Try another name, or set the filters back to Any.")));
     }
     $("more").classList.toggle("hidden", found.length <= shown);
   }
@@ -219,12 +251,12 @@
     text.appendChild(el("strong", null, body.name));
     var mark = el("span", "mark", saved[key(system, body)] ? " ★" : "");
     text.appendChild(mark);
-    text.appendChild(el("div", "sub", [body.moon ? "Moon" : "Planet", body.biome, body.weather].filter(Boolean).join(" · ")));
+    text.appendChild(el("div", "sub", [t(body.moon ? "Moon" : "Planet"), body.biome && t(body.biome), body.weather].filter(Boolean).join(" · ")));
     head.appendChild(text);
     card.appendChild(head);
-    card.appendChild(facts([["Type", body.type], ["Weather", body.weather], ["Sentinels", body.sentinels],
-                            ["Fauna", body.fauna], ["Flora", body.flora], ["Size", body.size],
-                            ["Resources", body.resources], ["Features", (body.features || []).join(", ")]]));
+    card.appendChild(facts([[t("Type"), body.type], [t("Weather"), body.weather], [t("Sentinels"), body.sentinels],
+                            [t("Fauna"), body.fauna], [t("Flora"), body.flora], [t("Size"), body.size && t(body.size)],
+                            [t("Resources"), body.resources], [t("Features"), named(body.features || [])]]));
     card.appendChild(actions(system, body, mark));
     return card;
   }
@@ -232,23 +264,23 @@
   function open(system, planet) {
     var box = $("system");
     box.textContent = "";
-    box.appendChild(button("‹ Back", function () { back("systems"); }));
+    box.appendChild(button(t("‹ Back"), function () { back("systems"); }));
     var card = el("div", "card");
     var head = title(system, "h2");
     if (been(system)) { head.classList.add("visited"); }
     card.appendChild(head);
-    card.appendChild(facts([["Galaxy", system.galaxy], ["Region", system.region], ["Star", system.star],
-                            ["Lifeform", system.lifeform],
-                            ["Economy", [system.economy, system.wealth].filter(Boolean).join(" · ")],
-                            ["Conflict", system.conflict], ["Discovered by", system.discovered_by],
-                            ["Discovered", system.discovered_at]]));
+    card.appendChild(facts([[t("Galaxy"), system.galaxy], [t("Region"), system.region], [t("Star"), system.star && t(system.star)],
+                            [t("Lifeform"), system.lifeform],
+                            [t("Economy"), [system.economy, system.wealth].filter(Boolean).join(" · ")],
+                            [t("Conflict"), system.conflict && t(system.conflict)], [t("Discovered by"), system.discovered_by],
+                            [t("Discovered"), system.discovered_at]]));
     if (system.glyphs) {
       var row = el("div", "row");
       row.appendChild(el("span", "code", system.glyphs));
-      row.appendChild(button("Copy glyphs", function (event) { copy(system.glyphs, event.currentTarget); }));
+      row.appendChild(button(t("Copy glyphs"), function (event) { copy(system.glyphs, event.currentTarget); }));
       card.appendChild(row);
     } else {
-      card.appendChild(el("div", "sub", "No portal address recorded."));
+      card.appendChild(el("div", "sub", t("No portal address recorded.")));
     }
     var news = el("div", "sub news");
     news.setAttribute("aria-live", "polite");
@@ -264,7 +296,7 @@
         box.appendChild(moons);
       }
     });
-    if (!(system.bodies || []).length) { box.appendChild(el("div", "card", "No planets recorded for this system.")); }
+    if (!(system.bodies || []).length) { box.appendChild(el("div", "card", t("No planets recorded for this system."))); }
     show("system");
     var wanted = null;
     Array.prototype.forEach.call(box.querySelectorAll("details"), function (details) {
@@ -303,10 +335,10 @@
     } else if (category) {
       found = items.filter(function (item) { return item.category === category; });
       label = category + ": ";
-      box.appendChild(button("‹ All kinds", function () { category = ""; searchItems(); }, "chip back"));
+      box.appendChild(button(t("‹ All kinds"), function () { category = ""; searchItems(); }, "chip back"));
     }
     if (!found) {
-      $("item-count").textContent = count(items.length, "item") + ". Type a name, or pick a kind.";
+      $("item-count").textContent = t("{0}. Type a name, or pick a kind.", count(items.length, "item"));
       Object.keys(categories).sort(function (a, b) { return categories[b] - categories[a]; }).forEach(function (name) {
         box.appendChild(button(name + " · " + categories[name], function () {
           category = name; itemsShown = PAGE; searchItems(); window.scrollTo(0, 0);
@@ -314,7 +346,7 @@
       });
       return;
     }
-    $("item-count").textContent = !found.length ? "Nothing found. Try another name."
+    $("item-count").textContent = !found.length ? t("Nothing found. Try another name.")
       : label + count(found.length, "item");
     found.slice(0, itemsShown).forEach(function (item) {
       box.appendChild(button(item.name, function () { openItem(item.name); }));
@@ -339,60 +371,85 @@
 
   function shoppingText(item, wanted) {
     var shop = item.shop;
-    var line = function (pair) { return (pair[0] * wanted).toLocaleString("en-US") + " × " + pair[1]; };
-    var lines = ["Shopping list for " + wanted.toLocaleString("en-US") + " × " + item.name, "Gather:"];
+    var line = function (pair) { return words.number(pair[0] * wanted) + " × " + pair[1]; };
+    var lines = [t("Shopping list for {0} × {1}", words.number(wanted), item.name), t("Gather:")];
     (shop.gather || []).forEach(function (pair) { lines.push("• " + line(pair)); });
     if (shop.steps && shop.steps.length) {
-      lines.push("Craft along the way, in this order:");
+      lines.push(t("Craft along the way, in this order:"));
       shop.steps.forEach(function (pair, at) { lines.push((at + 1) + ". " + line(pair)); });
-      lines.push((shop.steps.length + 1) + ". " + wanted.toLocaleString("en-US") + " × " + item.name);
+      lines.push((shop.steps.length + 1) + ". " + words.number(wanted) + " × " + item.name);
     }
-    if (shop.another) { lines.push(item.name + " has another recipe too; this uses the first."); }
-    lines.push("From game-file data, not confirmed in game.");
+    if (shop.another) { lines.push(t("{0} has another recipe too; this uses the first.", item.name)); }
+    lines.push(t("From game-file data, not confirmed in game."));
     return lines.join("\n");
+  }
+
+  var lists = {};                  // how many of each item a list was last made for
+
+  /* What the list says to gather, where our planets have it. */
+  function whereToGather(box, item) {
+    box.textContent = "";
+    var here = (item.shop.gather || []).map(function (pair) { return onPlanets(pair[1]); }).filter(Boolean);
+    if (!here.length) { return; }
+    box.appendChild(el("h3", null, t("Where to find it in BoD space")));
+    var row = el("div", "row");
+    here.forEach(function (resource) { row.appendChild(findButton(resource.name, resource)); });
+    box.appendChild(row);
   }
 
   function shopping(card, item) {
     if (!item.shop) { return; }
-    card.appendChild(el("h3", null, "Shopping list"));
+    card.appendChild(el("h3", null, t("Shopping list")));
     var row = el("div", "row");
     var amount = el("input", "amount");
     amount.type = "number"; amount.min = "1"; amount.max = "9999"; amount.value = "1";
-    amount.setAttribute("aria-label", "How many");
+    amount.setAttribute("aria-label", t("How many"));
     var output = el("pre");
-    var share = button("Share", function (event) {
+    var where = el("div");
+    var share = button(t("Share"), function (event) {
       var text = forDiscord(output.textContent), node = event.currentTarget;
       if (phone) { phone.share(text); }
       else if (navigator.share) { navigator.share({ text: text }).catch(function () {}); }
       else { copy(text, node); }
     }, "chip hidden");
     row.appendChild(amount);
-    row.appendChild(button("Make list", function () {
+    var make = function () {
       var wanted = Math.floor(Number(amount.value));
       var fine = wanted >= 1 && wanted <= 9999;
-      output.textContent = fine ? shoppingText(item, wanted) : "Choose a number from 1 to 9999.";
+      output.textContent = fine ? shoppingText(item, wanted) : t("Choose a number from 1 to 9999.");
       share.classList.toggle("hidden", !fine);
-    }, "primary"));
+      where.textContent = "";
+      if (fine) { lists[item.name] = wanted; whereToGather(where, item); }
+    };
+    row.appendChild(button(t("Make list"), make, "primary"));
     row.appendChild(share);
     card.appendChild(row);
     card.appendChild(output);
+    card.appendChild(where);
+    if (lists[item.name]) { amount.value = lists[item.name]; make(); }      // back from looking for it
   }
 
   function showItem(item) {
     var box = $("item");
     box.textContent = "";
-    box.appendChild(button("‹ Back", function () { back("items"); }));
+    box.appendChild(button(t("‹ Back"), function () { back("items"); }));
     var card = el("div", "card");
     card.appendChild(el("h2", null, item.name));
-    var about = [item.category, item.value ? item.value.toLocaleString() + " units" : null].filter(Boolean).join(" · ");
+    var about = [item.category, item.value ? t("{0} units", words.number(item.value)) : null].filter(Boolean).join(" · ");
     if (about) { card.appendChild(el("div", "sub", about)); }
+    var here = onPlanets(item.name);
+    if (here) {
+      var find = el("div", "row");
+      find.appendChild(findButton(t("Find it on our planets"), here));
+      card.appendChild(find);
+    }
     (item.crafting || []).forEach(function (recipe, at) {
-      group(card, item.crafting.length > 1 ? "Craft it, way " + (at + 1) : "Craft it from", recipe.map(part));
+      group(card, item.crafting.length > 1 ? t("Craft it, way {0}", at + 1) : t("Craft it from"), recipe.map(part));
     });
-    group(card, "Or put in a Refiner", (item.refining || []).map(function (text) { return el("span", "chip plain", text); }));
-    group(card, "Used to craft", (item.used_in || []).map(part));
+    group(card, t("Or put in a Refiner"), (item.refining || []).map(function (text) { return el("span", "chip plain", text); }));
+    group(card, t("Used to craft"), (item.used_in || []).map(part));
     shopping(card, item);
-    card.appendChild(el("p", "sub", "From game-file data, not confirmed in game."));
+    card.appendChild(el("p", "sub", t("From game-file data, not confirmed in game.")));
     box.appendChild(card);
     show("item");
   }
@@ -476,7 +533,7 @@
 
   function visitButton(system, news, head) {
     var row = el("div", "row");
-    var label = function () { return been(system) ? "✓ Visited " + visited[system.id] : "I've been there"; };
+    var label = function () { return been(system) ? t("✓ Visited {0}", visited[system.id]) : t("I've been there"); };
     var node = button(label(), function () {
       var had = badges(travelled()).filter(function (b) { return b.won; }).map(function (b) { return b.name; });
       var before = rank(travelled().length).name;
@@ -485,11 +542,11 @@
       node.className = been(system) ? "chip done" : "primary";
       var said = [];
       if (been(system)) {
-        if (rank(travelled().length).name !== before) { said.push("New rank: " + rank(travelled().length).name); }
+        if (rank(travelled().length).name !== before) { said.push(t("New rank: {0}", t(rank(travelled().length).name))); }
         var won = badges(travelled()).filter(function (b) { return b.won && had.indexOf(b.name) === -1; });
-        if (won.length) { said.push(won.length > 2 ? count(won.length, "new badge") : "New badge: " +
-          won.map(function (b) { return b.name; }).join(" and ")); }
-        if (!said.length) { said.push("Stamped in your passport."); }
+        if (won.length) { said.push(won.length > 2 ? count(won.length, "new badge")
+          : t("New badge: {0}", won.map(function (b) { return t(b.name); }).join(" " + t("and") + " "))); }
+        if (!said.length) { said.push(t("Stamped in your passport.")); }
       }
       news.textContent = said.join(" · ");
       head.classList.toggle("visited", been(system));
@@ -507,7 +564,7 @@
   }
 
   function summary(number) {
-    return "I've visited " + count(number, "BoD system") + " — rank " + rank(number).name + ".\n" + SITE;
+    return t("I've visited {0} — rank {1}.", count(number, "BoD system"), t(rank(number).name)) + "\n" + SITE;
   }
 
   /* Somewhere not visited yet: near what has been, else the capital, else anywhere. */
@@ -526,23 +583,23 @@
     box.textContent = "";
     var system = next;
     if (!system || been(system)) { system = next = suggest(systems); }
-    box.appendChild(el("h3", null, "Where next?"));
+    box.appendChild(el("h3", null, t("Where next?")));
     var card = el("div", "card");
     if (!system) {
-      card.appendChild(el("div", null, "You have visited every system on the map."));
+      card.appendChild(el("div", null, t("You have visited every system on the map.")));
       box.appendChild(card);
       return;
     }
     card.appendChild(title(system, "h2"));
     card.appendChild(el("div", "sub", [system.region, system.galaxy].filter(Boolean).join(" · ") +
-      (regions(systems)[system.region] ? " · a region you know" : "")));
+      (regions(systems)[system.region] ? " · " + t("a region you know") : "")));
     var row = el("div", "row");
     if (system.glyphs) {
       row.appendChild(el("span", "code", system.glyphs));
-      row.appendChild(button("Copy glyphs", function (event) { copy(system.glyphs, event.currentTarget); }));
+      row.appendChild(button(t("Copy glyphs"), function (event) { copy(system.glyphs, event.currentTarget); }));
     }
-    row.appendChild(button("Open", function () { go("s=" + encodeURIComponent(system.id)); }, "primary"));
-    row.appendChild(button("Another", function () { next = suggest(systems); whereNext(box, systems); }));
+    row.appendChild(button(t("Open"), function () { go("s=" + encodeURIComponent(system.id)); }, "primary"));
+    row.appendChild(button(t("Another"), function () { next = suggest(systems); whereNext(box, systems); }));
     card.appendChild(row);
     box.appendChild(card);
   }
@@ -555,18 +612,18 @@
     box.textContent = "";
 
     var card = el("div", "card capital");
-    card.appendChild(el("h3", null, "Explorer Passport"));
-    card.appendChild(el("h2", null, now.name));
-    card.appendChild(el("div", null, systems.length.toLocaleString() + " of " + count(total, "system") + " visited"));
+    card.appendChild(el("h3", null, t("Explorer Passport")));
+    card.appendChild(el("h2", null, t(now.name)));
+    card.appendChild(el("div", null, t("{0} of {1} visited", words.number(systems.length), count(total, "system"))));
     card.appendChild(bar(systems.length, total));
     card.appendChild(el("div", "sub", !systems.length
-      ? "Open a system you have been to in game and tap “I've been there”."
-      : now.after ? count(now.after[0] - systems.length, "more system") + " to reach " + now.after[1] + "."
-                  : "The highest rank. Well travelled!"));
+      ? t("Open a system you have been to in game and tap “I've been there”.")
+      : now.after ? t("{0} to reach {1}.", count(now.after[0] - systems.length, "more system"), t(now.after[1]))
+                  : t("The highest rank. Well travelled!")));
     var row = el("div", "row");
-    row.appendChild(button("Make my card", function () { $("card-title").scrollIntoView({ behavior: "smooth" }); }, "primary"));
+    row.appendChild(button(t("Make my card"), function () { $("card-title").scrollIntoView({ behavior: "smooth" }); }, "primary"));
     if (systems.length) {
-      row.appendChild(button("Share", function (event) {
+      row.appendChild(button(t("Share"), function (event) {
         var text = summary(systems.length), node = event.currentTarget;
         if (phone) { phone.share(text); }
         else if (navigator.share) { navigator.share({ text: text }).catch(function () {}); }
@@ -583,12 +640,12 @@
     whereNext(later, systems);
 
     var all = badges(systems);
-    box.appendChild(el("h3", null, "Badges · " + all.filter(function (b) { return b.won; }).length + " of " + all.length));
+    box.appendChild(el("h3", null, t("Badges · {0} of {1}", all.filter(function (b) { return b.won; }).length, all.length)));
     var grid = el("div", "badges");
     all.forEach(function (badge) {
       var tile = el("div", badge.won ? "badge won" : "badge");
-      tile.appendChild(el("strong", null, (badge.won ? "✓ " : "") + badge.name));
-      tile.appendChild(el("span", "sub", badge.how));
+      tile.appendChild(el("strong", null, (badge.won ? "✓ " : "") + t(badge.name)));
+      tile.appendChild(el("span", "sub", t(badge.how)));
       grid.appendChild(tile);
     });
     box.appendChild(grid);
@@ -598,16 +655,16 @@
       return (mine[b] || 0) - (mine[a] || 0) || a.localeCompare(b);
     });
     var places = el("details", "card");
-    places.appendChild(el("summary", null, "Regions · " + Object.keys(mine).length + " of " + names.length));
+    places.appendChild(el("summary", null, t("Regions · {0} of {1}", Object.keys(mine).length, names.length)));
     names.forEach(function (name) {
-      places.appendChild(el("div", "region", name + " · " + (mine[name] || 0) + " of " + every[name]));
+      places.appendChild(el("div", "region", t("{0} · {1} of {2}", name, mine[name] || 0, every[name])));
       places.appendChild(bar(mine[name] || 0, every[name]));
     });
     box.appendChild(places);
 
     if (systems.length) {
       var list = el("details", "card");
-      list.appendChild(el("summary", null, "Visited systems · " + systems.length));
+      list.appendChild(el("summary", null, t("Visited systems · {0}", systems.length)));
       var rows = el("div", "row");
       systems.slice().sort(function (a, b) { return visited[b.id].localeCompare(visited[a.id]) || a.name.localeCompare(b.name); })
         .forEach(function (system) {
@@ -625,21 +682,21 @@
     var entries = Object.keys(saved).map(function (k) { return saved[k]; })
       .sort(function (a, b) { return a.name.localeCompare(b.name); });
     $("saved-count").textContent = entries.length ? count(entries.length, "favourite")
-      : "Nothing saved yet. Open a system and tap Favourite.";
+      : t("Nothing saved yet. Open a system and tap Favourite.");
     entries.forEach(function (entry) {
       var system = map.systems.filter(function (s) { return s.id === entry.system; })[0];
       var card = button("", function () {
         if (system) { go("s=" + encodeURIComponent(entry.system) + "&p=" + encodeURIComponent(entry.planet)); }
       }, "card");
       card.appendChild(el("h2", null, "★ " + entry.name));
-      card.appendChild(el("div", "sub", !system ? "No longer on the map" :
-                                        entry.planet ? "In " + system.name : "System"));
+      card.appendChild(el("div", "sub", !system ? t("No longer on the map") :
+                                        entry.planet ? t("In {0}", system.name) : t("System")));
       box.appendChild(card);
     });
   }
 
   /* ---------- moving about: the address after # says what is open, so Back and reload work ---------- */
-  var TABS = ["home", "systems", "items", "passport", "about"];
+  var TABS = ["home", "systems", "items", "passport", "favourites", "about"];
   var moved = false;               // whether there is anywhere inside the page to go back to
   var here = location.hash;
   var places = {};                 // how far down each place was left
@@ -688,13 +745,14 @@
       if (system) { return open(system, decoded(found[2])); }
     }
     var tab = location.hash.slice(1);
-    if (tab === "saved") { tab = "passport"; }          // what this tab was called before
+    if (tab === "saved") { tab = "favourites"; }        // what this tab was called before
     if (TABS.indexOf(tab) === -1) { tab = "home"; }
     show(tab);
     if (tab === "home") { home(); }
     if (tab === "systems") { list(); }
     if (tab === "items") { searchItems(); }
-    if (tab === "passport") { showPassport(); showSaved(); }
+    if (tab === "passport") { showPassport(); }
+    if (tab === "favourites") { showSaved(); }
     return null;
   }
 
@@ -715,8 +773,9 @@
   }
 
   /* Opens the systems list showing just one biome or feature. */
-  function lookFor(biome, feature) {
+  function lookFor(biome, feature, resource) {
     $("query").value = ""; $("galaxy").value = ""; $("biome").value = biome; $("feature").value = feature;
+    $("resource").value = resource || "";
     shown = PAGE;
     places["#systems"] = 0;
     go("systems");
@@ -729,15 +788,15 @@
     if (!system) { return; }
     var planet = bodies(system).filter(function (b) { return b.name === "Dwin II"; })[0];
     var card = el("div", "card capital");
-    card.appendChild(el("h3", null, "Our capital"));
+    card.appendChild(el("h3", null, t("Our capital")));
     card.appendChild(el("h2", null, planet ? planet.name : system.name));
-    card.appendChild(el("div", "sub", [planet && planet.type, "in " + system.name, system.galaxy].filter(Boolean).join(" · ")));
+    card.appendChild(el("div", "sub", [planet && planet.type, t("in {0}", system.name), system.galaxy].filter(Boolean).join(" · ")));
     var row = el("div", "row");
     if (system.glyphs) {
       row.appendChild(el("span", "code", system.glyphs));
-      row.appendChild(button("Copy glyphs", function (event) { copy(system.glyphs, event.currentTarget); }));
+      row.appendChild(button(t("Copy glyphs"), function (event) { copy(system.glyphs, event.currentTarget); }));
     }
-    row.appendChild(button("Visit", function () {
+    row.appendChild(button(t("Visit"), function () {
       go("s=" + encodeURIComponent(system.id) + (planet ? "&p=" + encodeURIComponent(planet.id) : ""));
     }, "primary"));
     card.appendChild(row);
@@ -751,13 +810,13 @@
       .sort(function (a, b) { return b.discovered_at.localeCompare(a.discovered_at); }).slice(0, 5);
     var mine = travelled().length;
     $("passport-line").textContent = mine
-      ? "Your passport: " + mine + " of " + map.systems.length + " visited · " + rank(mine).name + " ›"
-      : "Start your Explorer Passport ›";
+      ? t("Your passport: {0} of {1} visited · {2} ›", mine, map.systems.length, t(rank(mine).name))
+      : t("Start your Explorer Passport ›");
     var box = $("newest");
     box.textContent = "";
     box.className = "cards";
     newest.forEach(function (system) {
-      box.appendChild(systemCard(system, "Discovered " + system.discovered_at));
+      box.appendChild(systemCard(system, t("Discovered {0}", system.discovered_at)));
     });
     if (built) { return; }
     built = true;
@@ -773,25 +832,26 @@
       });
     });
     var names = Object.keys(galaxies);
-    $("hero-line").textContent = count(sum.systems, "system") +
-      (names.length === 1 ? " in " + names[0] : " across " + count(names.length, "galaxy")) + ", and counting.";
+    $("hero-line").textContent = names.length === 1
+      ? t("{0} in {1}, and counting.", count(sum.systems, "system"), names[0])
+      : t("{0} across {1}, and counting.", count(sum.systems, "system"), count(names.length, "galaxy"));
     [["Systems", sum.systems, "systems"], ["Planets", sum.planets, "systems"], ["Moons", sum.moons, "systems"],
      ["Items", items.length, "items"]].forEach(function (stat) {
       var tile = button("", function () { go(stat[2]); }, "stat");
-      tile.appendChild(el("strong", null, stat[1].toLocaleString()));
-      tile.appendChild(el("span", null, stat[0]));
+      tile.appendChild(el("strong", null, words.number(stat[1])));
+      tile.appendChild(el("span", null, t(stat[0])));
       $("stats").appendChild(tile);
     });
     capital();
     Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).forEach(function (kind) {
       var tile = button("", function () { lookFor(kind, ""); }, "type");
       tile.appendChild(dot(kind));
-      tile.appendChild(el("span", "name", kind));
-      tile.appendChild(el("span", "sub", kinds[kind].toLocaleString()));
+      tile.appendChild(el("span", "name", t(kind)));
+      tile.appendChild(el("span", "sub", words.number(kinds[kind])));
       $("types").appendChild(tile);
     });
     FEATURES.filter(function (feature) { return has[feature]; }).forEach(function (feature) {
-      $("wanted").appendChild(button("Worlds with " + feature, function () { lookFor("", feature); }));
+      $("wanted").appendChild(button(t("Worlds with {0}", t(feature)), function () { lookFor("", feature); }));
     });
   }
 
@@ -816,10 +876,12 @@
     });
   });
   options("galaxy", Object.keys(galaxies).sort());
-  options("biome", Object.keys(biomes).sort());
-  options("feature", FEATURES.filter(function (f) { return features[f]; }), function (f) { return "Has " + f; });
+  options("biome", Object.keys(biomes).sort(), function (b) { return t(b); });
+  options("feature", FEATURES.filter(function (f) { return features[f]; }), function (f) { return t("Has {0}", t(f)); });
 
-  ["query", "galaxy", "biome", "feature", "sort"].forEach(function (id) {
+  options("resource", Object.keys(found).map(function (k) { return found[k].name; }).sort());
+
+  ["query", "galaxy", "biome", "feature", "resource", "sort"].forEach(function (id) {
     $(id).addEventListener(id === "query" ? "input" : "change", function () { shown = PAGE; list(); });
   });
   $("more").addEventListener("click", function () { shown += PAGE; list(); });
@@ -854,8 +916,8 @@
   });
   $("made").textContent = map.made;
   if (!phone) {
-    $("where").textContent = "This is the web version: open it in any browser, nothing to install.";
-    $("kept").textContent = "Your favourites and passport stay in this browser. Clearing its data erases them.";
+    $("where").textContent = t("This is the web version: open it in any browser, nothing to install.");
+    $("kept").textContent = t("Your favourites and passport stay in this browser. Clearing its data erases them.");
   }
   if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
   window.addEventListener("hashchange", function () { moved = true; route(); });

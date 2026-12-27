@@ -9,6 +9,7 @@ window.BoDCard = (function () {
   var PLATFORMS = ["Steam", "GOG", "PlayStation", "Xbox", "Nintendo Switch", "Mac"];
   var FIELDS = [["user", "NMS username", 28], ["code", "Friend code", 20]];
 
+  var say = window.BoDWords.t;
   var mine = {};
   try { mine = JSON.parse(localStorage.getItem("card") || "{}") || {}; } catch (error) { mine = {}; }
 
@@ -164,7 +165,7 @@ window.BoDCard = (function () {
       canvas.toBlob(function (blob) {
         if (blob) { then(new File([blob], "bod-passport.png", { type: "image/png" })); }
       }, "image/png");
-    } catch (error) { note.textContent = "This browser could not make the picture. Take a screenshot instead."; }
+    } catch (error) { note.textContent = say("This browser could not make the picture. Take a screenshot instead."); }
   }
 
   function save() {
@@ -176,7 +177,7 @@ window.BoDCard = (function () {
       link.click();
       link.remove();
       setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
-      note.textContent = "Saved to your downloads.";
+      note.textContent = say("Saved to your downloads.");
     });
   }
 
@@ -184,7 +185,7 @@ window.BoDCard = (function () {
     file(function (picture) {
       var what = { files: [picture] };
       if (navigator.canShare && navigator.canShare(what)) { navigator.share(what).catch(function () {}); }
-      else { note.textContent = "Sharing pictures is not possible here. Use Save picture."; }
+      else { note.textContent = say("Sharing pictures is not possible here. Use Save picture."); }
     });
   }
 
@@ -199,7 +200,7 @@ window.BoDCard = (function () {
     var card = node("div", "card");
     var form = node("div", "card-form");
     FIELDS.forEach(function (field) {
-      var label = node("label", null, field[1]);
+      var label = node("label", null, say(field[1]));
       var input = node("input");
       input.id = "card-" + field[0];
       input.maxLength = field[2];
@@ -210,7 +211,7 @@ window.BoDCard = (function () {
       label.appendChild(input);
       form.appendChild(label);
     });
-    var label = node("label", null, "Platform");
+    var label = node("label", null, say("Platform"));
     var select = node("select");
     select.id = "card-platform";
     PLATFORMS.forEach(function (name) { select.appendChild(new Option(name, name)); });
@@ -230,17 +231,17 @@ window.BoDCard = (function () {
     var row = node("div", "row");
     if (!inApp) {
       [["Save picture", save, "primary"], ["Share picture", share, "chip"]].forEach(function (each) {
-        var button = node("button", each[2], each[0]);
+        var button = node("button", each[2], say(each[0]));
         button.type = "button";
         button.addEventListener("click", each[1]);
         row.appendChild(button);
       });
     }
     card.appendChild(row);
-    note = node("div", "sub", inApp ? "Take a screenshot to keep your card." : "");
+    note = node("div", "sub", inApp ? say("Take a screenshot to keep your card.") : "");
     note.setAttribute("aria-live", "polite");
     card.appendChild(note);
-    card.appendChild(node("div", "sub", "Made on your device; nothing is sent. Anyone you give the picture to can see your friend code."));
+    card.appendChild(node("div", "sub", say("Made on your device; nothing is sent. Anyone you give the picture to can see your friend code.")));
     holder.appendChild(card);
   }
 
