@@ -160,6 +160,22 @@ window.BoDCard = (function () {
   }
 
   /* ---------- the form and the buttons ---------- */
+  /* A friend code is XXXX-XXXX-XXXXX. Only its letters and numbers are typed; the dashes come by
+     themselves, and the cursor stays where the person was. */
+  function dashed(text) {
+    var plain = text.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 13);
+    return [plain.slice(0, 4), plain.slice(4, 8), plain.slice(8)].filter(Boolean).join("-");
+  }
+
+  function addDashes(input) {
+    var cursor = input.selectionStart;
+    var typed = dashed(input.value.slice(0, cursor)).replace(/-/g, "").length;    // letters before it
+    input.value = dashed(input.value);
+    var at = 0;
+    for (var seen = 0; at < input.value.length && seen < typed; at++) { if (input.value[at] !== "-") { seen++; } }
+    input.setSelectionRange(at, at);
+  }
+
   function file(then) {
     try {
       canvas.toBlob(function (blob) {
@@ -225,7 +241,18 @@ window.BoDCard = (function () {
       input.autocomplete = "off";
       input.spellcheck = false;
       input.value = mine[field[0]] || "";
-      input.addEventListener("input", function () { mine[field[0]] = input.value; keep(); draw(); });
+      if (field[0] === "code") {
+        input.maxLength = 24;                     // room to paste one written with spaces
+        input.placeholder = "XXXX-XXXX-XXXXX";
+        input.setAttribute("autocapitalize", "characters");
+        input.value = dashed(input.value);
+      }
+      input.addEventListener("input", function () {
+        if (field[0] === "code") { addDashes(input); }
+        mine[field[0]] = input.value;
+        keep();
+        draw();
+      });
       label.appendChild(input);
       form.appendChild(label);
     });
