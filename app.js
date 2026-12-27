@@ -173,6 +173,7 @@
     var n = tally(system);
     var card = button("", function () { go("s=" + encodeURIComponent(system.id)); }, "card");
     var head = title(system, "h2");
+    if (been(system)) { head.classList.add("visited"); }
     if (starred(system)) { head.querySelector(".name").textContent += " ★"; }
     card.appendChild(head);
     card.appendChild(el("div", null, [system.region, system.galaxy].filter(Boolean).join(" · ")));
@@ -233,7 +234,9 @@
     box.textContent = "";
     box.appendChild(button("‹ Back", function () { back("systems"); }));
     var card = el("div", "card");
-    card.appendChild(title(system, "h2"));
+    var head = title(system, "h2");
+    if (been(system)) { head.classList.add("visited"); }
+    card.appendChild(head);
     card.appendChild(facts([["Galaxy", system.galaxy], ["Region", system.region], ["Star", system.star],
                             ["Lifeform", system.lifeform],
                             ["Economy", [system.economy, system.wealth].filter(Boolean).join(" · ")],
@@ -247,6 +250,10 @@
     } else {
       card.appendChild(el("div", "sub", "No portal address recorded."));
     }
+    var news = el("div", "sub news");
+    news.setAttribute("aria-live", "polite");
+    card.appendChild(visitButton(system, news, head));
+    card.appendChild(news);
     card.appendChild(actions(system, null, null));
     box.appendChild(card);
     (system.bodies || []).forEach(function (body) {
@@ -390,6 +397,227 @@
     show("item");
   }
 
+  /* ---------- the passport: systems someone says they have been to, kept on this phone ---------- */
+  var SITE = "https://bod-nms.github.io/bod-explorer/";
+  var RANKS = [[0, "New arrival"], [1, "Scout"], [5, "Wanderer"], [10, "Pathfinder"], [25, "Surveyor"],
+               [50, "Voyager"], [100, "Cartographer"], [250, "Legend of the Brothers"]];
+  var visited = {};
+  try { visited = JSON.parse(localStorage.getItem("visited") || "{}") || {}; } catch (error) { visited = {}; }
+  var next = null;                 // the system "Where next?" is showing
+
+  function been(system) { return Object.prototype.hasOwnProperty.call(visited, system.id); }
+
+  function travelled() { return map.systems.filter(been); }
+
+  function today() {
+    var now = new Date();
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate());
+  }
+
+  function stamp(system) {
+    if (been(system)) { delete visited[system.id]; } else { visited[system.id] = today(); }
+    try { localStorage.setItem("visited", JSON.stringify(visited)); } catch (error) { /* not kept */ }
+    next = null;
+  }
+
+  function rank(number) {
+    var at = 0;
+    RANKS.forEach(function (step, i) { if (number >= step[0]) { at = i; } });
+    return { name: RANKS[at][1], after: RANKS[at + 1] || null };
+  }
+
+  function capitalSystem() {
+    return map.systems.filter(function (s) { return s.name.indexOf("Iverdo") === 0; })[0];
+  }
+
+  function anyWorld(systems, test) {
+    return systems.some(function (system) { return bodies(system).some(test); });
+  }
+
+  function regions(systems) {
+    var found = {};
+    systems.forEach(function (system) { if (system.region) { found[system.region] = (found[system.region] || 0) + 1; } });
+    return found;
+  }
+
+  function world(biomes) { return function (s) { return anyWorld(s, function (b) { return biomes.indexOf(b.biome) !== -1; }); }; }
+
+  function feature(name) {
+    return function (s) { return anyWorld(s, function (b) { return (b.features || []).indexOf(name) !== -1; }); };
+  }
+
+  /* [name, what to do, whether these visited systems have done it] */
+  var BADGES = [
+    ["First landing", "Visit your first system", function (s) { return s.length >= 1; }],
+    ["Home of the Brothers", "Visit the system of our capital", function (s) {
+      var home = capitalSystem();
+      return !!home && s.indexOf(home) !== -1;
+    }],
+    ["Paradise found", "Visit a system with a paradise planet", function (s) {
+      return anyWorld(s, function (b) { return b.type === "Paradise Planet"; });
+    }],
+    ["Cold feet", "Visit a system with a frozen world", world(["Frozen"])],
+    ["Heat proof", "Visit a system with a scorched or volcanic world", world(["Scorched", "Volcanic"])],
+    ["Night glow", "Visit a system with a radioactive world", world(["Radioactive"])],
+    ["Strange skies", "Visit a system with an exotic world", world(["Exotic"])],
+    ["Bone hunter", "Visit a system with ancient bones", feature("ancient bones")],
+    ["Storm chaser", "Visit a system with storm crystals", feature("storm crystals")],
+    ["Region runner", "Visit systems in 5 regions", function (s) { return Object.keys(regions(s)).length >= 5; }],
+    ["Ten systems", "Visit 10 systems", function (s) { return s.length >= 10; }],
+    ["Half a hundred", "Visit 50 systems", function (s) { return s.length >= 50; }]
+  ];
+
+  /* Only badges this map makes possible. */
+  function badges(systems) {
+    return BADGES.filter(function (badge) { return badge[2](map.systems); })
+      .map(function (badge) { return { name: badge[0], how: badge[1], won: badge[2](systems) }; });
+  }
+
+  function visitButton(system, news, head) {
+    var row = el("div", "row");
+    var label = function () { return been(system) ? "✓ Visited " + visited[system.id] : "I've been there"; };
+    var node = button(label(), function () {
+      var had = badges(travelled()).filter(function (b) { return b.won; }).map(function (b) { return b.name; });
+      var before = rank(travelled().length).name;
+      stamp(system);
+      node.textContent = label();
+      node.className = been(system) ? "chip done" : "primary";
+      var said = [];
+      if (been(system)) {
+        if (rank(travelled().length).name !== before) { said.push("New rank: " + rank(travelled().length).name); }
+        var won = badges(travelled()).filter(function (b) { return b.won && had.indexOf(b.name) === -1; });
+        if (won.length) { said.push(won.length > 2 ? count(won.length, "new badge") : "New badge: " +
+          won.map(function (b) { return b.name; }).join(" and ")); }
+        if (!said.length) { said.push("Stamped in your passport."); }
+      }
+      news.textContent = said.join(" · ");
+      head.classList.toggle("visited", been(system));
+    }, been(system) ? "chip done" : "primary");
+    row.appendChild(node);
+    return row;
+  }
+
+  function bar(done, all) {
+    var track = el("div", "bar");
+    var fill = el("span");
+    fill.style.width = (all ? Math.max(done ? 2 : 0, 100 * done / all) : 0) + "%";
+    track.appendChild(fill);
+    return track;
+  }
+
+  function summary(number) {
+    return "I've visited " + count(number, "BoD system") + " — rank " + rank(number).name + ".\n" + SITE;
+  }
+
+  /* Somewhere not visited yet: near what has been, else the capital, else anywhere. */
+  function suggest(systems) {
+    var known = regions(systems);
+    var rest = map.systems.filter(function (s) { return !been(s) && s !== next; });
+    if (!rest.length) { rest = map.systems.filter(function (s) { return !been(s); }); }
+    var near = rest.filter(function (s) { return known[s.region]; });
+    var home = capitalSystem();
+    if (!next && !near.length && home && !been(home)) { return home; }
+    var pool = near.length ? near : rest;
+    return pool[Math.floor(Math.random() * pool.length)] || null;
+  }
+
+  function whereNext(box, systems) {
+    box.textContent = "";
+    var system = next;
+    if (!system || been(system)) { system = next = suggest(systems); }
+    box.appendChild(el("h3", null, "Where next?"));
+    var card = el("div", "card");
+    if (!system) {
+      card.appendChild(el("div", null, "You have visited every system on the map."));
+      box.appendChild(card);
+      return;
+    }
+    card.appendChild(title(system, "h2"));
+    card.appendChild(el("div", "sub", [system.region, system.galaxy].filter(Boolean).join(" · ") +
+      (regions(systems)[system.region] ? " · a region you know" : "")));
+    var row = el("div", "row");
+    if (system.glyphs) {
+      row.appendChild(el("span", "code", system.glyphs));
+      row.appendChild(button("Copy glyphs", function (event) { copy(system.glyphs, event.currentTarget); }));
+    }
+    row.appendChild(button("Open", function () { go("s=" + encodeURIComponent(system.id)); }, "primary"));
+    row.appendChild(button("Another", function () { next = suggest(systems); whereNext(box, systems); }));
+    card.appendChild(row);
+    box.appendChild(card);
+  }
+
+  function showPassport() {
+    var box = $("passport-card");
+    var systems = travelled();
+    var total = map.systems.length;
+    var now = rank(systems.length);
+    box.textContent = "";
+
+    var card = el("div", "card capital");
+    card.appendChild(el("h3", null, "Explorer Passport"));
+    card.appendChild(el("h2", null, now.name));
+    card.appendChild(el("div", null, systems.length.toLocaleString() + " of " + count(total, "system") + " visited"));
+    card.appendChild(bar(systems.length, total));
+    card.appendChild(el("div", "sub", !systems.length
+      ? "Open a system you have been to in game and tap “I've been there”."
+      : now.after ? count(now.after[0] - systems.length, "more system") + " to reach " + now.after[1] + "."
+                  : "The highest rank. Well travelled!"));
+    var row = el("div", "row");
+    row.appendChild(button("Make my card", function () { $("card-title").scrollIntoView({ behavior: "smooth" }); }, "primary"));
+    if (systems.length) {
+      row.appendChild(button("Share", function (event) {
+        var text = summary(systems.length), node = event.currentTarget;
+        if (phone) { phone.share(text); }
+        else if (navigator.share) { navigator.share({ text: text }).catch(function () {}); }
+        else { copy(text, node); }
+      }));
+    }
+    card.appendChild(row);
+    box.appendChild(card);
+    window.BoDCard.show($("card-maker"), { rank: now.name, visited: systems.length, total: total,
+                                           badges: badges(systems) }, !!phone);
+
+    var later = el("div");
+    box.appendChild(later);
+    whereNext(later, systems);
+
+    var all = badges(systems);
+    box.appendChild(el("h3", null, "Badges · " + all.filter(function (b) { return b.won; }).length + " of " + all.length));
+    var grid = el("div", "badges");
+    all.forEach(function (badge) {
+      var tile = el("div", badge.won ? "badge won" : "badge");
+      tile.appendChild(el("strong", null, (badge.won ? "✓ " : "") + badge.name));
+      tile.appendChild(el("span", "sub", badge.how));
+      grid.appendChild(tile);
+    });
+    box.appendChild(grid);
+
+    var every = regions(map.systems), mine = regions(systems);
+    var names = Object.keys(every).sort(function (a, b) {
+      return (mine[b] || 0) - (mine[a] || 0) || a.localeCompare(b);
+    });
+    var places = el("details", "card");
+    places.appendChild(el("summary", null, "Regions · " + Object.keys(mine).length + " of " + names.length));
+    names.forEach(function (name) {
+      places.appendChild(el("div", "region", name + " · " + (mine[name] || 0) + " of " + every[name]));
+      places.appendChild(bar(mine[name] || 0, every[name]));
+    });
+    box.appendChild(places);
+
+    if (systems.length) {
+      var list = el("details", "card");
+      list.appendChild(el("summary", null, "Visited systems · " + systems.length));
+      var rows = el("div", "row");
+      systems.slice().sort(function (a, b) { return visited[b.id].localeCompare(visited[a.id]) || a.name.localeCompare(b.name); })
+        .forEach(function (system) {
+          rows.appendChild(button(system.name, function () { go("s=" + encodeURIComponent(system.id)); }));
+        });
+      list.appendChild(rows);
+      box.appendChild(list);
+    }
+  }
+
   /* ---------- saved ---------- */
   function showSaved() {
     var box = $("saved-list");
@@ -411,7 +639,7 @@
   }
 
   /* ---------- moving about: the address after # says what is open, so Back and reload work ---------- */
-  var TABS = ["home", "systems", "items", "saved", "about"];
+  var TABS = ["home", "systems", "items", "passport", "about"];
   var moved = false;               // whether there is anywhere inside the page to go back to
   var here = location.hash;
   var places = {};                 // how far down each place was left
@@ -452,12 +680,13 @@
       if (system) { return open(system, decoded(found[2])); }
     }
     var tab = location.hash.slice(1);
+    if (tab === "saved") { tab = "passport"; }          // what this tab was called before
     if (TABS.indexOf(tab) === -1) { tab = "home"; }
     show(tab);
     if (tab === "home") { home(); }
     if (tab === "systems") { list(); }
     if (tab === "items") { searchItems(); }
-    if (tab === "saved") { showSaved(); }
+    if (tab === "passport") { showPassport(); showSaved(); }
     return null;
   }
 
@@ -512,6 +741,10 @@
   function home() {
     var newest = map.systems.slice().filter(function (s) { return s.discovered_at; })
       .sort(function (a, b) { return b.discovered_at.localeCompare(a.discovered_at); }).slice(0, 5);
+    var mine = travelled().length;
+    $("passport-line").textContent = mine
+      ? "Your passport: " + mine + " of " + map.systems.length + " visited · " + rank(mine).name + " ›"
+      : "Start your Explorer Passport ›";
     var box = $("newest");
     box.textContent = "";
     box.className = "cards";
@@ -584,6 +817,7 @@
   $("more").addEventListener("click", function () { shown += PAGE; list(); });
   $("item-query").addEventListener("input", function () { itemsShown = PAGE; searchItems(); });
   $("item-more").addEventListener("click", function () { itemsShown += PAGE; searchItems(); });
+  $("passport-line").addEventListener("click", function () { places["#passport"] = 0; go("passport"); });
   $("surprise").addEventListener("click", function () {
     if (!map.systems.length) { return; }
     var system = map.systems[Math.floor(Math.random() * map.systems.length)];
@@ -607,7 +841,10 @@
     });
   });
   $("made").textContent = map.made;
-  if (!phone) { $("where").textContent = "This is the web version: open it in any browser, nothing to install."; }
+  if (!phone) {
+    $("where").textContent = "This is the web version: open it in any browser, nothing to install.";
+    $("kept").textContent = "Your favourites and passport stay in this browser. Clearing its data erases them.";
+  }
   if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
   window.addEventListener("hashchange", function () { moved = true; route(); });
   route();

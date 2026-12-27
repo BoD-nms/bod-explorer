@@ -119,3 +119,24 @@ footer strong { color: var(--haven); }
 #newest { margin-top: 10px; }
 button.card:hover, .type:hover, .stat:hover, .chip:not(.plain):hover, nav button:hover:not(.active) { border-color: var(--accent); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* ---------- passport ---------- */
+.passport-line { border-color: var(--gold); margin-bottom: 12px; }
+h2.visited .name::after { content: " ✓"; color: var(--gold); }
+.chip.done { border-color: var(--gold); color: var(--gold); }
+.news { margin-top: 8px; color: var(--gold); }
+.news:empty { display: none; }
+.bar { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.bar span { display: block; height: 100%; background: var(--gold); }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.badge { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
+.badge strong, .badge span { display: block; }
+.badge:not(.won) strong { color: var(--muted); }
+.badge.won { border: 1px solid var(--gold); background: var(--card); }
+.badge.won strong { color: var(--gold); }
+.region { margin-top: 10px; }
+#passport-card h3 + .card, #passport-card div > h3 + .card { margin-top: 8px; }
+#card-title { margin-bottom: 8px; }
+.card-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.card-form label { font-size: 13px; color: var(--muted); }
+.card-form input, .card-form select { display: block; margin-top: 3px; font-size: 15px; background: var(--bg); }
+.card-picture { display: block; width: 100%; height: auto; margin-top: 12px; border-radius: 10px; }

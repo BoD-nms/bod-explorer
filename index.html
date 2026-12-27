@@ -27,7 +27,7 @@
   <button type="button" data-tab="home" class="active">Home</button>
   <button type="button" data-tab="systems">Systems</button>
   <button type="button" data-tab="items">Items</button>
-  <button type="button" data-tab="saved">Saved</button>
+  <button type="button" data-tab="passport">Passport</button>
   <button type="button" data-tab="about">About</button>
 </nav>
 <main class="wrap">
@@ -51,6 +51,7 @@
         <button type="button" class="chip" id="surprise">Surprise me</button>
       </div>
     </div>
+    <button type="button" class="card passport-line" id="passport-line"></button>
     <div class="stats" id="stats"></div>
     <div id="capital"></div>
     <h3>World types</h3>
@@ -87,7 +88,11 @@
   </section>
   <section id="item" class="hidden"></section>
 
-  <section id="saved" class="hidden">
+  <section id="passport" class="hidden">
+    <div id="passport-card"></div>
+    <h3 id="card-title">Your card</h3>
+    <div id="card-maker"></div>
+    <h3>Favourites</h3>
     <p class="sub" id="saved-count"></p>
     <div class="cards" id="saved-list"></div>
   </section>
@@ -100,7 +105,7 @@
       <p>Item information comes from game files and is not confirmed in game.</p>
       <p id="where">The map is stored inside this app, so it works without internet.</p>
       <p>It shows the map as it was on <strong id="made"></strong>.</p>
-      <p>Your favourites stay on this phone.</p>
+      <p id="kept">Your favourites and passport stay on this phone.</p>
       <p>To talk with BIA, our Discord bot, press <strong>Chat with BIA</strong> and join our server.</p>
     </div>
     <div class="card haven">
@@ -122,6 +127,7 @@
 </main>
 <script src="data.js"></script>
 <script src="items.js"></script>
+<script src="card.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
