@@ -1,21 +1,24 @@
 "use strict";
 /* The passport card: a picture made on this device from what someone types and the badges they have.
-   Nothing is sent anywhere. The banner is BoD's own art; everything else is drawn here. */
+   Nothing is sent anywhere. The background is BoD's own picture of the card, with the typed parts
+   (friend code, platform, name) painted out; only those and the rank are drawn here. */
 window.BoDCard = (function () {
   var WIDTH = 1536, HEIGHT = 1024;
   var RED = "#d0262f", WHITE = "#f2eeee", GREY = "#a99c9c";
   var FONT = "'Rajdhani', 'Bahnschrift', 'Roboto Condensed', 'Ubuntu Condensed', 'Arial Narrow', system-ui, sans-serif";
   var PLATFORMS = ["Steam", "GOG", "PlayStation", "Xbox", "Nintendo Switch", "Mac"];
-  var CIVILIZATION = ["The Brothers of", "Destruction | BoD"];        // the banner is ours, so the name is too
   var FIELDS = [["user", "NMS username", 28], ["code", "Friend code", 20]];
 
   var mine = {};
   try { mine = JSON.parse(localStorage.getItem("card") || "{}") || {}; } catch (error) { mine = {}; }
 
-  var banner = new Image();
   var canvas = null, note = null, data = null;
-  banner.onload = function () { draw(); };
-  banner.src = "banner.webp";
+  var backdrop = new Image();
+  backdrop.onload = function () { draw(); };
+  backdrop.src = "backdrop.webp";
+  var steam = new Image();         // the Steam mark and word as they are in that picture
+  steam.onload = function () { draw(); };
+  steam.src = "steam.webp";
 
   function keep() {
     try { localStorage.setItem("card", JSON.stringify(mine)); } catch (error) { /* not kept */ }
@@ -58,52 +61,6 @@ window.BoDCard = (function () {
     if (fill) { c.fillStyle = fill; c.fill(); c.stroke(); }
   }
 
-  function box(c, x, y, w, h, label) {
-    cut(c, x, y, w, h, 18, "rgba(10, 3, 4, .82)", "rgba(208, 38, 47, .75)");
-    font(c, 28, 600);
-    c.fillStyle = RED;
-    var used = spaced(c, label, x + 46, y + 42, 4);
-    line(c, [[x + 14, y + 32], [x + 34, y + 32]], RED, 2);
-    line(c, [[x + 58 + used, y + 32], [x + 92 + used, y + 32]], RED, 2);
-  }
-
-  function glow(c, x, y, radius, colour) {
-    var paint = c.createRadialGradient(x, y, 0, x, y, radius);
-    paint.addColorStop(0, colour);
-    paint.addColorStop(1, "rgba(0, 0, 0, 0)");
-    c.fillStyle = paint;
-    c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  }
-
-  /* The same sky every time: a little arithmetic instead of chance. */
-  function sky(c) {
-    c.fillStyle = "#070203";
-    c.fillRect(0, 0, WIDTH, HEIGHT);
-    glow(c, 360, 420, 620, "rgba(150, 14, 24, .55)");
-    glow(c, 1500, 700, 640, "rgba(150, 14, 24, .50)");
-    var seed = 7;
-    var next = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (var i = 0; i < 420; i++) {
-      c.fillStyle = "rgba(255, 225, 225, " + (0.15 + next() * 0.6).toFixed(2) + ")";
-      c.fillRect(next() * WIDTH, next() * HEIGHT, next() < 0.92 ? 1.5 : 3, 1.5);
-    }
-    /* a dark planet with a red edge, and ridges below it */
-    glow(c, 1500, 370, 300, "rgba(255, 40, 50, .45)");
-    c.beginPath(); c.arc(1500, 370, 180, 0, Math.PI * 2); c.fillStyle = "#120406"; c.fill();
-    c.beginPath(); c.arc(1500, 370, 180, Math.PI * 0.72, Math.PI * 1.68); c.strokeStyle = "#ff4a52"; c.lineWidth = 4; c.stroke();
-    [["#2a070b", 880, 120], ["#160305", 950, 80]].forEach(function (ridge) {
-      c.beginPath();
-      c.moveTo(500, HEIGHT);
-      for (var x = 532; x <= WIDTH; x += 32) {
-        var top = ridge[1] - next() * ridge[2] * Math.max(0, (x - 600) / 940);
-        c.lineTo(x, HEIGHT - (HEIGHT - top) * Math.min(1, (x - 500) / 260));      // rises gently, no wall
-      }
-      c.lineTo(WIDTH, HEIGHT);
-      c.fillStyle = ridge[0];
-      c.fill();
-    });
-  }
-
   function platformMark(c, x, y, name) {
     c.strokeStyle = WHITE; c.fillStyle = WHITE; c.lineWidth = 5;
     if (name === "Steam" || name === "GOG" || name === "Mac") {          // a computer screen
@@ -118,20 +75,57 @@ window.BoDCard = (function () {
     }
   }
 
-  function medal(c, x, y, r) {
+  /* A small hexagon for one badge: filled once it is earned. */
+  function medal(c, x, y, r, won) {
     var points = [];
     for (var i = 0; i < 6; i++) {
       var a = Math.PI / 3 * i - Math.PI / 2;
       points.push([x + r * Math.cos(a), y + r * Math.sin(a)]);
     }
-    line(c, points, RED, 2.5, true);
-    c.fillStyle = "rgba(208, 38, 47, .28)"; c.fill();
-    c.beginPath();                                                       // a four-pointed star
-    for (var j = 0; j < 8; j++) {
-      var b = Math.PI / 4 * j, far = j % 2 ? r * 0.17 : r * 0.62;
-      c[j ? "lineTo" : "moveTo"](x + far * Math.cos(b), y + far * Math.sin(b));
+    line(c, points, won ? "#ff4a52" : "rgba(208, 38, 47, .55)", 2, true);
+    if (won) { c.fillStyle = RED; c.fill(); }
+  }
+
+  function friendCode(c, code) {
+    var shown = code || "XXXX-XXXX-XXXXX";
+    c.fillStyle = code ? WHITE : GREY;
+    c.textAlign = "center";
+    fit(c, shown, 90, 645);
+    c.fillText(shown, 1031, 382);
+  }
+
+  function platformName(c, platform) {
+    if (platform === "Steam" && steam.complete && steam.naturalWidth) {
+      c.drawImage(steam, 712, 729, 318, 103);
+      return;
     }
-    c.closePath(); c.fillStyle = WHITE; c.fill();
+    platformMark(c, 766, 778, platform);
+    var words = platform.toUpperCase().split(" ");
+    c.fillStyle = WHITE;
+    c.textAlign = "left";
+    words.forEach(function (word, i) {
+      fit(c, word, words.length > 1 ? 36 : 46, 180);
+      c.fillText(word, 838, words.length > 1 ? 773 + i * 36 : 795);
+    });
+  }
+
+  /* The rank and badges sit in the free end of the platform panel. */
+  function standing(c) {
+    var x = 1056;
+    line(c, [[x - 18, 738], [x - 18, 828]], "rgba(208, 38, 47, .55)", 2);
+    c.fillStyle = RED;
+    font(c, 24, 600);
+    spaced(c, "RANK", x, 719, 5);
+    c.fillStyle = WHITE;
+    c.textAlign = "left";
+    fit(c, data.rank, 36, 196);
+    c.fillText(data.rank, x, 763);
+    c.fillStyle = GREY;
+    fit(c, data.visited + " of " + data.total + " systems", 22, 196, 600);
+    c.fillText(data.visited + " of " + data.total + " systems", x, 793);
+    var earned = data.badges.filter(function (badge) { return badge.won; }).length;
+    var step = Math.min(18, 196 / data.badges.length);
+    data.badges.forEach(function (badge, i) { medal(c, x + 8 + i * step, 817, 8, i < earned); });
   }
 
   function draw() {
@@ -140,73 +134,17 @@ window.BoDCard = (function () {
     var user = (mine.user || "").trim(), code = (mine.code || "").trim().toUpperCase();
     var platform = PLATFORMS.indexOf(mine.platform) === -1 ? PLATFORMS[0] : mine.platform;
     c.textBaseline = "alphabetic";
-    sky(c);
-    cut(c, 26, 22, WIDTH - 52, HEIGHT - 44, 34, null, "rgba(208, 38, 47, .8)");
-    if (banner.complete && banner.naturalWidth) {                        // as large as its side allows
-      var scale = Math.min(596 / banner.naturalWidth, 936 / banner.naturalHeight);
-      var wide = banner.naturalWidth * scale, tall = banner.naturalHeight * scale;
-      c.drawImage(banner, 352 - wide / 2, 512 - tall / 2, wide, tall);
-    }
-
-    c.fillStyle = WHITE;
-    font(c, 78, 500);
-    spaced(c, "NO MAN'S SKY", 1070, 132, 16, true);
-    font(c, 26, 600);
-    c.fillStyle = RED;
-    spaced(c, "EXPLORER PASSPORT", 1070, 180, 12, true);
-
-    box(c, 668, 208, 806, 160, "FRIEND CODE");
-    c.fillStyle = code ? WHITE : GREY;
-    c.textAlign = "center";
-    var shown = code || "XXXX-XXXX-XXXXX";
-    fit(c, shown, 90, 750);
-    c.fillText(shown, 1071, 340);
-
-    box(c, 668, 386, 806, 180, "CIVILIZATION NAME");
-    c.fillStyle = WHITE;
-    c.textAlign = "left";
-    font(c, 54);
-    CIVILIZATION.forEach(function (text, i) { c.fillText(text, 710, 480 + i * 60); });
-
-    box(c, 668, 584, 396, 142, "PLATFORM");
-    platformMark(c, 732, 676, platform);
-    c.fillStyle = WHITE; c.textAlign = "left";
-    fit(c, platform.toUpperCase(), 48, 260);
-    c.fillText(platform.toUpperCase(), 788, 693);
-
-    box(c, 1078, 584, 396, 142, "RANK");
-    c.fillStyle = WHITE; c.textAlign = "left";
-    fit(c, data.rank, 46, 350);
-    c.fillText(data.rank, 1120, 672);
-    c.fillStyle = GREY; font(c, 27, 600);
-    c.fillText(data.visited + " of " + data.total + " systems visited", 1120, 708);
-
+    c.fillStyle = "#070203";
+    c.fillRect(0, 0, WIDTH, HEIGHT);
+    if (backdrop.complete && backdrop.naturalWidth) { c.drawImage(backdrop, 0, 0, WIDTH, HEIGHT); }
+    friendCode(c, code);
+    platformName(c, platform);
+    standing(c);
     var name = user || "Your name here";
     c.fillStyle = user ? WHITE : GREY;
     c.textAlign = "center";
-    var size = fit(c, name, 50, 560);
-    c.fillText(name, 1071, 782);
-    var half = c.measureText(name).width / 2 + 30;
-    line(c, [[668, 766], [1071 - half, 766]], RED, 2);
-    line(c, [[1071 + half, 766], [1474, 766]], RED, 2);
-
-    var won = data.badges.filter(function (badge) { return badge.won; });
-    c.fillStyle = RED; font(c, 24, 600);
-    spaced(c, "BADGES " + won.length + " / " + data.badges.length, 1071, 822, 5, true);
-    if (!won.length) {
-      c.fillStyle = GREY; c.textAlign = "center"; font(c, 30, 500);
-      c.fillText("No badges yet", 1071, 878);
-    }
-    won.forEach(function (badge, i) {
-      var x = 668 + (i % 3) * 270, y = 836 + Math.floor(i / 3) * 37;
-      medal(c, x + 20, y + 16, 17);
-      c.fillStyle = WHITE; c.textAlign = "left";
-      fit(c, badge.name, 27, 220, 600);
-      c.fillText(badge.name, x + 46, y + 26);
-    });
-
-    c.fillStyle = RED; font(c, 20, 600);
-    spaced(c, "EXPLORE  /  BUILD  /  SURVIVE  /  TOGETHER", 1071, 986, 4, true);
+    fit(c, name, 42, 338);
+    c.fillText(name, 957, 899);
   }
 
   /* ---------- the form and the buttons ---------- */
