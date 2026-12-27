@@ -654,11 +654,19 @@
     if (moved) { history.back(); } else { go(fallback); }
   }
 
+  /* ---------- the menu: always there on a wide screen, a drawer on a narrow one ---------- */
+  function openMenu(open) {
+    document.body.classList.toggle("menu-open", open);
+    $("menu").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
   function show(name) {
+    openMenu(false);
     TABS.concat(["system", "item"]).forEach(function (id) { $(id).classList.toggle("hidden", id !== name); });
     var tab = name === "system" ? "systems" : name === "item" ? "items" : name;
     Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (node) {
       node.classList.toggle("active", node.dataset.tab === tab);
+      if (node.dataset.tab === tab) { $("page-name").textContent = node.textContent; }
     });
   }
 
@@ -831,7 +839,11 @@
     places["#home"] = 0;
     go("home");
   });
+  $("menu").addEventListener("click", function () { openMenu(true); });
+  $("scrim").addEventListener("click", function () { openMenu(false); });
+  document.addEventListener("keydown", function (event) { if (event.key === "Escape") { openMenu(false); } });
   $("chat").addEventListener("click", function () {
+    openMenu(false);
     if (phone) { phone.discord(); } else { window.open(INVITE, "_blank", "noopener"); }
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-haven]"), function (node) {
