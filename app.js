@@ -400,7 +400,7 @@
   /* ---------- the passport: systems someone says they have been to, kept on this phone ---------- */
   var SITE = "https://bod-nms.github.io/bod-explorer/";
   var RANKS = [[0, "New arrival"], [1, "Scout"], [5, "Wanderer"], [10, "Pathfinder"], [25, "Surveyor"],
-               [50, "Voyager"], [100, "Cartographer"], [250, "Legend of the Brothers"]];
+               [50, "Voyager"], [100, "Cartographer"], [250, "Legend of the Brothers"], [500, "Master of Destruction"]];
   var visited = {};
   try { visited = JSON.parse(localStorage.getItem("visited") || "{}") || {}; } catch (error) { visited = {}; }
   var next = null;                 // the system "Where next?" is showing

@@ -118,14 +118,25 @@ window.BoDCard = (function () {
     spaced(c, "RANK", x, 719, 5);
     c.fillStyle = WHITE;
     c.textAlign = "left";
-    fit(c, data.rank, 36, 196);
-    c.fillText(data.rank, x, 763);
+    /* A long rank goes on two lines rather than shrinking to nothing. */
+    var words = data.rank.split(" "), lines = [data.rank];
+    font(c, 36);
+    if (c.measureText(data.rank).width > 196 && words.length > 1) {
+      var half = Math.ceil(words.length / 2);
+      lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")];
+    }
+    var two = lines.length > 1;
+    lines.forEach(function (text, i) {
+      fit(c, text, two ? 29 : 36, 196);
+      c.fillText(text, x, two ? 748 + i * 27 : 763);
+    });
     c.fillStyle = GREY;
-    fit(c, data.visited + " of " + data.total + " systems", 22, 196, 600);
-    c.fillText(data.visited + " of " + data.total + " systems", x, 793);
+    var been = data.visited + " of " + data.total + " systems";
+    fit(c, been, two ? 20 : 22, 196, 600);
+    c.fillText(been, x, two ? 798 : 793);
     var earned = data.badges.filter(function (badge) { return badge.won; }).length;
     var step = Math.min(18, 196 / data.badges.length);
-    data.badges.forEach(function (badge, i) { medal(c, x + 8 + i * step, 817, 8, i < earned); });
+    data.badges.forEach(function (badge, i) { medal(c, x + 8 + i * step, two ? 820 : 817, 8, i < earned); });
   }
 
   function draw() {
